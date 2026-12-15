@@ -1,0 +1,19 @@
+[package]
+name = "kelp-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[[bin]]
+name = "KelpSetup"
+path = "src/main.rs"
+[dependencies]
+kelp-core.workspace = true
+kelp-ui.workspace = true
+kelp-link.workspace = true
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+windows-core.workspace = true
+[dependencies.windows]
+workspace = true
+features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Security", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"]
+[build-dependencies]
+winresource = "0.1"

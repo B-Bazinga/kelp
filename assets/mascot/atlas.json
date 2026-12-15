@@ -1,0 +1,93 @@
+{
+  "idle": {
+    "file": "idle.png",
+    "frames": 4,
+    "width": 39,
+    "height": 50,
+    "fps": 3.0
+  },
+  "walk": {
+    "file": "walk.png",
+    "frames": 4,
+    "width": 41,
+    "height": 47,
+    "fps": 8.0
+  },
+  "wave": {
+    "file": "wave.png",
+    "frames": 4,
+    "width": 44,
+    "height": 48,
+    "fps": 6.0
+  },
+  "sleep": {
+    "file": "sleep.png",
+    "frames": 4,
+    "width": 53,
+    "height": 26,
+    "fps": 2.0
+  },
+  "music": {
+    "file": "music.png",
+    "frames": 4,
+    "width": 41,
+    "height": 53,
+    "fps": 4.0
+  },
+  "working": {
+    "file": "working.png",
+    "frames": 4,
+    "width": 47,
+    "height": 47,
+    "fps": 6.0
+  },
+  "waiting": {
+    "file": "waiting.png",
+    "frames": 4,
+    "width": 45,
+    "height": 49,
+    "fps": 3.0
+  },
+  "celebrate": {
+    "file": "celebrate.png",
+    "frames": 4,
+    "width": 43,
+    "height": 54,
+    "fps": 8.0
+  },
+  "float": {
+    "file": "float.png",
+    "frames": 4,
+    "width": 124,
+    "height": 68,
+    "fps": 2.0
+  },
+  "dance": {
+    "file": "dance.png",
+    "frames": 4,
+    "width": 44,
+    "height": 53,
+    "fps": 5.0
+  },
+  "dj": {
+    "file": "dj.png",
+    "frames": 4,
+    "width": 52,
+    "height": 47,
+    "fps": 6.0
+  },
+  "swim": {
+    "file": "swim.png",
+    "frames": 4,
+    "width": 54,
+    "height": 30,
+    "fps": 8.0
+  },
+  "catch": {
+    "file": "catch.png",
+    "frames": 4,
+    "width": 42,
+    "height": 54,
+    "fps": 5.0
+  }
+}

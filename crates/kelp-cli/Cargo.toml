@@ -1,0 +1,14 @@
+[package]
+name = "kelp-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[[bin]]
+name = "kelp"
+path = "src/main.rs"
+[dependencies]
+kelp-link.workspace = true
+serde_json.workspace = true
+[dependencies.windows]
+workspace = true
+features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_UI_WindowsAndMessaging"]

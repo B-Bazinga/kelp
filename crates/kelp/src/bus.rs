@@ -1,0 +1,27 @@
+//! How background threads reach the interface.
+use crate::media::Player;
+use kelp_core::{agents::Agent, lyrics::Line, pouch::Item};
+use std::sync::{atomic::{AtomicIsize, Ordering::Relaxed}, mpsc::{channel, Receiver, Sender}, Arc};
+use windows::Win32::{Foundation::{HWND, LPARAM, WPARAM}, UI::WindowsAndMessaging::{PostMessageW, WM_APP}};
+
+pub const POLL: u32 = WM_APP + 1;
+pub enum Event {
+    Media(Vec<Player>), Lyrics(String, Vec<Line>), Weather(Weather), City(Option<(String, f64, f64)>),
+    Drag(bool), Dropped(Option<Item>),
+    /// A hook spoke. The sender carries the answer back when the hook is waiting for one.
+    Hook(Agent, serde_json::Value, Vec<u32>, isize, Option<Sender<Reply>>, u64), HookGone(u64),
+    Acp(u64, crate::acp::Said), Command(String),
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reply { Yes, No, Terminal }
+#[derive(Clone, Debug, PartialEq)]
+pub struct Weather { pub temp: f32, pub code: i32, pub high: f32, pub low: f32, pub night: bool }
+
+#[derive(Clone)]
+pub struct Bus { tx: Sender<Event>, to: Arc<AtomicIsize> }
+impl Bus {
+    pub fn new() -> (Bus, Receiver<Event>) { let (tx, rx) = channel(); (Bus { tx, to: Arc::new(AtomicIsize::new(0)) }, rx) }
+    pub fn aim(&self, h: HWND) { self.to.store(h.0 as isize, Relaxed); self.nudge(); }
+    pub fn send(&self, e: Event) { let _ = self.tx.send(e); self.nudge(); }
+    fn nudge(&self) { let h = self.to.load(Relaxed); if h != 0 { unsafe { let _ = PostMessageW(Some(HWND(h as _)), POLL, WPARAM(0), LPARAM(0)); } } }
+}
