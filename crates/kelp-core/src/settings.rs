@@ -10,6 +10,11 @@ pub enum Motion { #[default] Full, Light, Still }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Place { Left, #[default] Centre, Right }
+/// What hangs behind the music.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme { /** The colours of the cover. */ Cover, #[default] Sunset, Aurora, Reef, Rain }
+impl Theme { pub const ALL: [Theme; 5] = [Theme::Cover, Theme::Sunset, Theme::Aurora, Theme::Reef, Theme::Rain]; pub fn name(self) -> &'static str { ["Cover", "Sunset", "Aurora", "Reef", "Rain"][self as usize] } }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -17,13 +22,33 @@ pub struct Settings {
     pub set_up: bool,
     pub pebble: bool,
     pub place: Place,
+    /// Where the island was dragged to, as its middle and top in screen pixels. Empty while it hangs at `place`.
+    pub spot: Option<(i32, i32)>,
+    /// Starting with Windows was set up once. After that the choice is the person's.
+    pub startup_set: bool,
     pub open_on_hover: bool,
     pub hide_in_fullscreen: bool,
     pub shortcut: String,
+    pub pouch_shortcut: String,
+    pub snip_shortcut: String,
+    /// Choosing something after the Pouch shortcut also pastes it.
+    pub paste_on_pick: bool,
+    /// Photos and screenshots also go to the Pictures folder.
+    pub save_captures: bool,
+    /// Notifications are only listed, not shown.
+    pub quiet: bool,
+    pub notify_timers: bool,
+    pub notify_agents: bool,
+    pub notify_battery: bool,
+    pub notify_copies: bool,
+    pub notify_songs: bool,
+    /// How long one stays, in seconds.
+    pub notify_secs: u32,
     pub sounds: bool,
     pub motion: Motion,
     pub motion_on_battery: Motion,
     pub viz: Viz,
+    pub theme: Theme,
     pub record: bool,
     pub react_to_sound: bool,
     pub lyrics: bool,
@@ -40,8 +65,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            set_up: false, pebble: true, place: Place::Centre, open_on_hover: false, hide_in_fullscreen: true, shortcut: "Alt+Shift+K".into(), sounds: true, motion: Motion::Full, motion_on_battery: Motion::Light,
-            viz: Viz::Tide, record: true, react_to_sound: true, lyrics: false, clipboard: true, clipboard_days: 30, clipboard_skip_apps: vec![], focus_minutes: 25, break_minutes: 5, weather: false, city: String::new(), city_at: None, fahrenheit: false,
+            set_up: false, pebble: true, place: Place::Centre, spot: None, startup_set: false, open_on_hover: false, hide_in_fullscreen: true, shortcut: "Alt+Shift+K".into(), pouch_shortcut: "Alt+Shift+V".into(), snip_shortcut: "Alt+Shift+S".into(), paste_on_pick: true, save_captures: true, quiet: false, notify_timers: true, notify_agents: true, notify_battery: true, notify_copies: false, notify_songs: false, notify_secs: 5, sounds: true, motion: Motion::Full, motion_on_battery: Motion::Light,
+            viz: Viz::Tide, theme: Theme::Sunset, record: true, react_to_sound: true, lyrics: false, clipboard: true, clipboard_days: 30, clipboard_skip_apps: vec![], focus_minutes: 25, break_minutes: 5, weather: false, city: String::new(), city_at: None, fahrenheit: false,
         }
     }
 }

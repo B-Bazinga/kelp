@@ -1,10 +1,10 @@
 //! What Kelp knows and what it does about it. Drawing lives in island.rs and prefs.rs.
-use crate::{acp::{self, Live, Said}, bus::{Bus, Event, Reply, Weather}, clip, island::{Isle, Pose, CX, H, TAB_AGENTS, TAB_HOME, TAB_POUCH, TAB_TIME, W}, media::{Do, Ear, Media, Player, Voice}, net, prefs::{self, Prefs}, sys};
+use crate::{acp::{self, Live, Said}, bus::{Bus, Event, Reply, Weather}, cam::Cam, clip, island::{Isle, Pose, CX, H, TAB_AGENTS, TAB_HOME, TAB_POUCH, TAB_SHOT, TAB_TIME, W}, media::{Do, Ear, Media, Player, Voice}, net, notes::{From, Note}, prefs::{self, Prefs}, snip::{self, Snip}, sys};
 use kelp_core::{acp::Happened, activity::{choose, Activity}, agents::{self, After, Agent, Agents, State}, lyrics::Line, pouch::{Item, Pouch}, settings::{self, Motion, Place, Settings}, sound::BANDS, timers::{self, Kind, Timers, Typed}};
 use kelp_ui::{host::{self, defer, App, Name, Spec}, Ui};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, HashSet}, sync::mpsc::{Receiver, Sender}};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use std::{collections::{HashMap, HashSet, VecDeque}, sync::mpsc::{Receiver, Sender}};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::UI::{Accessibility::{SetWinEventHook, HWINEVENTHOOK}, Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
@@ -14,15 +14,29 @@ pub const SETTINGS: Name = "settings";
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Todo { pub text: String, pub done: bool, /** The day it was ticked, so it can leave the next morning. */ #[serde(default)] pub day: i64 }
 /// A short message in the pill.
-pub struct Notice { pub text: String, pub pose: Pose, pub until: f64, pub tab: usize, pub good: bool, /** A timer that rings until someone looks. */ pub alarm: bool }
+pub struct Notice { pub text: String, pub detail: String, pub icon: &'static kelp_ui::icons::Icon, pub pose: Pose, pub until: f64, pub secs: f64, pub tab: usize, pub good: bool, /** A timer that rings until someone looks. */ pub alarm: bool }
+
+/// Where the closed island is: its middle and top in pixels, and the screen it is on. `free` once it has let go of the top edge.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Anchor { pub mid: f32, pub top: f32, pub k: f32, pub s: RECT, pub free: bool }
+impl Anchor {
+    fn at(x: f32, y: f32, s: RECT, k: f32) -> Anchor { let mid = x.min(s.right as f32 - 90.0 * k).max(s.left as f32 + 90.0 * k); let top = y.min(s.bottom as f32 - 52.0 * k).max(s.top as f32); Anchor { mid, top, k, s, free: top > s.top as f32 + 1.0 } }
+    /// While it is being carried. Near the top it hangs itself up, and near the middle of the top it finds the middle.
+    pub fn carried(x: f32, y: f32, s: RECT, k: f32) -> Anchor { let mut a = Anchor::at(x, y, s, k); let mid = (s.left + s.right) as f32 / 2.0; if a.top - (s.top as f32) < 26.0 * k { a.top = s.top as f32; a.free = false; if (a.mid - mid).abs() < 40.0 * k { a.mid = mid; } } a }
+    pub fn centred(&self) -> bool { !self.free && (self.mid - (self.s.left + self.s.right) as f32 / 2.0).abs() < 1.0 }
+    /// Where the middle and the top have to be for the open panel to fit on the screen.
+    pub fn open(&self) -> (f32, f32) { let (s, k) = (self.s, self.k); let half = 348.0 * k; (self.mid.min(s.right as f32 - half).max(s.left as f32 + half), if self.free { self.top.min(s.bottom as f32 - (crate::island::OPEN_H + 14.0) * k).max(s.top as f32 + 6.0 * k) } else { self.top }) }
+}
+pub const HOTKEYS: usize = 3;
 
 pub struct Kelp {
     pub bus: Bus, rx: Receiver<Event>, pub set: Settings, pub power: sys::Power, pub motion: Motion,
     pub timers: Timers, pub pouch: Pouch, pub no_thumb: HashSet<u64>, pub agents: Agents, replies: HashMap<u64, (Sender<Reply>, f64)>, pub acps: Vec<Live>, next: u64,
     pub media: Media, pub players: Vec<Player>, pub chosen: Option<String>, ear: Ear, pub lyrics: (String, Vec<Line>), pub music_until: f64, /** A player that went away a moment ago, and when to believe it. */ pub gone: Option<(String, f64)>, pub voices: Vec<Voice>, pub voices_at: f64,
-    pub todos: Vec<Todo>, pub weather: Option<Weather>, weather_at: f64, pub mic: Option<bool>, pub usage: sys::Usage, pub notice: Option<Notice>, next_chime: f64,
+    pub todos: Vec<Todo>, pub weather: Option<Weather>, weather_at: f64, pub mic: Option<bool>, pub usage: sys::Usage, pub notice: Option<Notice>, pub queue: VecDeque<Notice>, pub notes: Vec<Note>, pub unread: usize, low: bool, next_chime: f64,
+    pub cam: Option<Cam>, pub cam_trouble: String, pub snip: Snip, pub logos: HashMap<String, Option<(u64, kelp_ui::Pixels)>>, pub anchor: Anchor, paste_to: isize, explorer: u32,
     pub isle: Isle, pub prefs: Prefs, pub full: bool, pub drag: bool, /** Near the top with the button held: listen for a dropped file. */ pub catch: bool,
-    back_to: isize, pub hold: bool, pub hotkey_ok: bool, clipboard_paused: bool, minute: u16, pouch_dirty: bool, pub demo: bool,
+    back_to: isize, pub hold: bool, pub hotkey_ok: [bool; HOTKEYS], clipboard_paused: bool, minute: u16, pouch_dirty: bool, pub demo: bool,
 }
 
 fn load<T: for<'a> Deserialize<'a> + Default>(name: &str) -> T { sys::read(name).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
@@ -32,8 +46,8 @@ impl Kelp {
     pub fn new() -> Kelp {
         let (bus, rx) = Bus::new(); let set = sys::read("settings.json").map(|b| Settings::parse(&String::from_utf8_lossy(&b))).unwrap_or_default(); let mut pouch = clip::load(); if pouch.expire(sys::now(), set.clipboard_days) { clip::save(&pouch); }
         let today = sys::local().day(); let mut todos: Vec<Todo> = load("todos.json"); todos.retain(|t| !t.done || t.day == today);
-        let mut k = Kelp { media: Media::start(bus.clone()), ear: Ear::new(), bus, rx, power: sys::power(), motion: Motion::Full, timers: load("timers.json"), pouch, no_thumb: HashSet::new(), agents: Agents::default(), replies: HashMap::new(), acps: vec![], next: 0, players: vec![], chosen: None, lyrics: Default::default(), music_until: 0.0, gone: None, voices: vec![], voices_at: -9.0, todos, weather: None, weather_at: -1e9, mic: None, usage: Default::default(), notice: None, next_chime: 0.0,
-            isle: Isle::new(set.viz), prefs: Prefs::default(), full: false, drag: false, catch: false, back_to: 0, hold: false, hotkey_ok: true, clipboard_paused: false, minute: 99, pouch_dirty: false, demo: false, set };
+        let mut k = Kelp { media: Media::start(bus.clone()), ear: Ear::new(), bus, rx, power: sys::power(), motion: Motion::Full, timers: load("timers.json"), pouch, no_thumb: HashSet::new(), agents: Agents::default(), replies: HashMap::new(), acps: vec![], next: 0, players: vec![], chosen: None, lyrics: Default::default(), music_until: 0.0, gone: None, voices: vec![], voices_at: -9.0, todos, weather: None, weather_at: -1e9, mic: None, usage: Default::default(), notice: None, queue: VecDeque::new(), notes: vec![], unread: 0, low: false, next_chime: 0.0, cam: None, cam_trouble: String::new(), snip: Snip::default(), logos: HashMap::new(), anchor: Anchor { mid: 0.0, top: 0.0, k: 1.0, s: RECT::default(), free: false }, paste_to: 0, explorer: 0,
+            isle: Isle::new(set.viz), prefs: Prefs::default(), full: false, drag: false, catch: false, back_to: 0, hold: false, hotkey_ok: [true; HOTKEYS], clipboard_paused: false, minute: 99, pouch_dirty: false, demo: false, set };
         k.think_motion(); k
     }
     pub fn fresh(&mut self) -> u64 { self.next += 1; self.next }
@@ -42,16 +56,26 @@ impl Kelp {
     /// Saves and applies every change at once.
     pub fn changed(&mut self) { if !self.demo { sys::write("settings.json", self.set.to_text().as_bytes()); } self.think_motion(); self.isle.viz = self.set.viz as usize; if !self.set.lyrics { self.lyrics = Default::default(); } else { self.ask_lyrics(); } if !self.set.weather { self.weather = None; } self.weather_at = -1e9; host::wake(ISLAND); host::wake(SETTINGS); }
     fn think_motion(&mut self) { self.motion = if !sys::animations_on() { Motion::Still } else if (self.power.saver || self.power.percent.is_some() && !self.power.plugged) && self.set.motion != Motion::Still { self.set.motion_on_battery } else { self.set.motion }; }
-    pub fn place(&self) {
-        let (s, k) = host::screen(); let room = 24.0; let mid = match self.set.place { Place::Centre => (s.left + s.right) as f32 / 2.0, Place::Left => s.left as f32 + (340.0 + room) * k, Place::Right => s.right as f32 - (340.0 + room) * k };
-        host::place(ISLAND, ((mid - CX * k).round() as i32, s.top), k);
+    fn find_anchor(&self) -> Anchor {
+        if let Some((x, y)) = self.set.spot { let (s, k) = host::screen_at(x, y + 8); return Anchor::at(x as f32, y as f32, s, k); }
+        let (s, k) = host::screen(); let mid = match self.set.place { Place::Centre => (s.left + s.right) as f32 / 2.0, Place::Left => s.left as f32 + 364.0 * k, Place::Right => s.right as f32 - 364.0 * k }; Anchor { mid, top: s.top as f32, k, s, free: false }
     }
-    pub fn spec(&self) -> Spec { let (s, k) = host::screen(); Spec { title: "Kelp", w: W, h: H, layered: true, origin: (s.left, s.top), scale: k, caption: 0.0 } }
-    pub fn bind(&mut self) { let want = settings::shortcut(&self.set.shortcut); let Some(h) = host::hwnd(ISLAND) else { return }; unsafe { let _ = UnregisterHotKey(Some(h), 1); self.hotkey_ok = want.is_some_and(|(m, v)| RegisterHotKey(Some(h), 1, HOT_KEY_MODIFIERS(m) | MOD_NOREPEAT, v).is_ok()); } }
+    /// Puts the island where the settings say.
+    pub fn place(&mut self) { let a = self.find_anchor(); self.anchor = a; self.isle.settle(a); host::place(ISLAND, ((a.mid - CX * a.k).round() as i32, a.top.round() as i32), a.k); }
+    pub fn spec(&self) -> Spec { let (s, k) = host::screen(); Spec { title: "Kelp", w: W, h: H, layered: true, origin: (s.left, s.top), scale: k, caption: 0.0, cover: false } }
+    pub fn keys_for(&self, i: usize) -> &str { [&self.set.shortcut, &self.set.pouch_shortcut, &self.set.snip_shortcut][i] }
+    /// Asks Windows for the shortcuts. Tests never take them from the person at the keyboard.
+    pub fn bind(&mut self) { let Some(h) = host::hwnd(ISLAND) else { return }; for i in 0..HOTKEYS { let want = settings::shortcut(self.keys_for(i)); unsafe { let _ = UnregisterHotKey(Some(h), i as i32 + 1); self.hotkey_ok[i] = sys::hands_off() || want.is_some_and(|(m, v)| RegisterHotKey(Some(h), i as i32 + 1, HOT_KEY_MODIFIERS(m) | MOD_NOREPEAT, v).is_ok()); } } }
+    /// Lets go of them while new ones are being chosen.
+    pub fn unbind(&self) { if let Some(h) = host::hwnd(ISLAND) { for i in 0..HOTKEYS { unsafe { let _ = UnregisterHotKey(Some(h), i as i32 + 1); } } } }
     /// Runs once the island window exists.
     pub fn begin(&mut self) {
         let Some(h) = host::hwnd(ISLAND) else { return }; self.place(); self.bind(); clip::accept(h, self.bus.clone()); sys::tray(h); self.bus.aim(h);
         unsafe { let _ = AddClipboardFormatListener(h); SetTimer(Some(h), 1, 1000, None); SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTURESTART, None, Some(captured), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS); SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(foreground), 0, 0, WINEVENT_OUTOFCONTEXT); }
+        self.explorer = unsafe { RegisterWindowMessageW(windows::core::w!("TaskbarCreated")) };
+        // Kelp lives in the background, so it starts with Windows until someone says otherwise.
+        if !self.set.startup_set && !self.demo { self.set.startup_set = true; sys::start_with_windows(true); self.changed(); }
+        if std::env::args().any(|a| a == "--again") { self.notify(From::Kelp, "Kelp had to start again", "crash.txt says why", Pose::Idle, false, TAB_HOME); }
         if !self.set.set_up { defer(|| prefs::open_welcome()); }
     }
 
@@ -61,8 +85,11 @@ impl Kelp {
         if !was { self.mic = if self.demo { Some(true) } else { sys::mic_muted() }; if self.set.weather { self.weather_check(t); } if self.demo { return; }
             let back = unsafe { GetForegroundWindow() }; self.back_to = back.0 as isize; defer(|| { if let Some(h) = host::hwnd(ISLAND) { front(h); } }); } host::wake(ISLAND);
     }
-    pub fn shut(&mut self, give_back: bool) { if !self.isle.open { return; } self.isle.open = false; self.isle.by_hover = false; self.notice = None; if give_back && self.back_to != 0 { let b = self.back_to; defer(move || unsafe { if host::hwnd(ISLAND) == Some(GetForegroundWindow()) { let _ = SetForegroundWindow(HWND(b as _)); } }); } host::wake(ISLAND); }
-    pub fn tell(&mut self, text: impl Into<String>, pose: Pose, good: bool, tab: usize, secs: f64) { if self.isle.open && self.isle.tab == tab { return; } self.notice = Some(Notice { text: text.into(), pose, until: host::time() + secs, tab, good, alarm: false }); host::wake(ISLAND); }
+    pub fn shut(&mut self, give_back: bool) { if !self.isle.open { return; } self.isle.open = false; self.isle.by_hover = false; self.isle.pick = None; self.isle.leaving = None; self.cam = None; if self.notice.as_ref().is_some_and(|n| n.alarm) { self.notice = None; } if give_back && self.back_to != 0 { let b = self.back_to; defer(move || unsafe { if host::hwnd(ISLAND) == Some(GetForegroundWindow()) { let _ = SetForegroundWindow(HWND(b as _)); } }); } host::wake(ISLAND); }
+/// Opens the Pouch ready to pick from with the arrow keys, like the clipboard history in Windows.
+    pub fn pick(&mut self, t: f64) { if self.isle.open && self.isle.tab == TAB_POUCH && self.isle.pick.is_some() { return self.shut(true); } self.open(TAB_POUCH, t); if self.isle.open { self.isle.by_key = true; self.isle.pick = Some(0); self.isle.filter = 0; self.isle.find.clear(); self.isle.scroll.jump(0.0); self.isle.to_find = true; } }
+    /// Copies something, goes back to the program that was in use, and pastes it there.
+    pub fn paste(&mut self, i: Item) { if self.demo { return; } self.paste_to = if self.set.paste_on_pick { self.back_to } else { 0 }; self.shut(true); defer(move || { clip::copy(&i); if let Some(h) = host::hwnd(ISLAND) { unsafe { SetTimer(Some(h), 4, 140, None); } } }); }
 
     /// What the closed island should show now.
     pub fn activity(&self, t: f64) -> (Activity, Option<Activity>) {
@@ -91,8 +118,8 @@ impl Kelp {
         let done = self.timers.finished(sys::now(), sys::local().day()); if done.is_empty() { return; } self.save_timers();
         for d in done {
             let text = match d.kind { Kind::Focus => "Focus is done".into(), Kind::Break => "Break is over".into(), Kind::Alarm => d.name.clone(), _ => format!("{} is done", d.name) }; let rings = matches!(d.kind, Kind::Alarm | Kind::Countdown); let t = host::time();
-            if self.set.sounds { sys::chime(); self.next_chime = t + 4.0; } self.isle.cheer(t);
-            if self.isle.open && self.isle.tab == TAB_TIME { self.isle.said = Some((text, t + 6.0)); } else { self.notice = Some(Notice { text, pose: Pose::Celebrate, until: t + if rings { 60.0 } else { 9.0 }, tab: TAB_TIME, good: true, alarm: rings }); }
+            self.note(From::Timer, &text, if d.kind == Kind::Focus { "Time for a break" } else { "" }, true, TAB_TIME); if self.set.sounds { sys::chime(); self.next_chime = t + 4.0; } self.isle.cheer(t);
+            if self.isle.open && self.isle.tab == TAB_TIME { self.isle.said = Some((text.clone(), t + 6.0)); } else { let secs = if rings { 60.0 } else { 9.0 }; self.notice = Some(Notice { text: text.clone(), detail: String::new(), icon: &kelp_ui::icons::TIMER, pose: Pose::Celebrate, until: t + secs, secs, tab: TAB_TIME, good: true, alarm: rings }); }
         } host::wake(ISLAND);
     }
 
@@ -115,11 +142,12 @@ impl Kelp {
     }
     pub fn reply_agent(&mut self, key: &str, text: &str) { let now = sys::now(); if let Some(l) = self.acps.iter_mut().find(|l| l.key == key) { let v = l.talk.prompt(text); l.send(v); if let Some(s) = self.agents.get(key) { s.state = State::Thinking; s.summary = text.into(); s.since = now; s.touched = now; } } }
     pub fn stop_agent(&mut self, key: &str) { if let Some(i) = self.acps.iter().position(|l| l.key == key) { if self.acps[i].talk.busy { let v = self.acps[i].talk.cancel(); self.acps[i].send(v); if let Some(s) = self.agents.get(key) { s.ask = None; s.summary = "Stopping".into(); } } else { self.acps.remove(i); self.agents.close(key); } } else { self.agents.close(key); } }
-    fn after(&mut self, a: After, agent: Agent) {
+    fn after(&mut self, a: After, agent: Agent, key: &str) {
+        let (folder, summary) = self.agents.get(key).map(|s| (s.folder.clone(), s.summary.clone())).unwrap_or_default(); let place = if folder.is_empty() { String::new() } else { format!("in {folder}") };
         match a {
-            After::Asked => { self.isle.asked_at = host::time(); if self.set.sounds { sys::chime(); } }
-            After::Finished => self.tell(format!("{} is done", agent.short()), Pose::Celebrate, true, TAB_AGENTS, 4.0),
-            After::Failed => self.tell(format!("{} stopped", agent.short()), Pose::Idle, false, TAB_AGENTS, 4.0), After::Nothing => {}
+            After::Asked => { self.note(From::Agent(agent), &format!("{} needs an answer", agent.short()), &place, true, TAB_AGENTS); self.isle.asked_at = host::time(); if self.set.sounds { sys::chime(); } }
+            After::Finished => self.notify(From::Agent(agent), format!("{} is done", agent.short()), place, Pose::Celebrate, true, TAB_AGENTS),
+            After::Failed => self.notify(From::Agent(agent), format!("{} stopped", agent.short()), if summary.is_empty() { place } else { kelp_core::short(&summary, 60) }, Pose::Idle, false, TAB_AGENTS), After::Nothing => {}
         }
     }
     fn hook(&mut self, a: Agent, v: serde_json::Value, pids: Vec<u32>, window: isize, tx: Option<Sender<Reply>>, ask: u64) {
@@ -129,7 +157,7 @@ impl Kelp {
         let r = self.agents.hook(a, &v, pids.first().copied().unwrap_or(0), ask, now);
         if let Some(tx) = tx { if agents::needs_terminal(tool) { let _ = tx.send(Reply::Terminal); if let Some(s) = self.agents.get(&key) { s.ask = None; } } else { self.replies.insert(ask, (tx, host::time())); } }
         if let Some(p) = pids.iter().find(|p| !self.isle.owners.get(&key).is_some_and(|o| o == *p) && is_agent(**p)).or_else(|| pids.iter().find(|p| self.isle.owners.get(&key) == Some(p))) { self.isle.owners.insert(key.clone(), *p); }
-        if !pids.is_empty() { self.isle.windows.insert(key.clone(), (window, pids)); } if r == After::Asked { self.look_at(&key); } self.after(r, a);
+        if !pids.is_empty() { self.isle.windows.insert(key.clone(), (window, pids)); } if r == After::Asked { self.look_at(&key); } self.after(r, a, &key);
     }
     /// Brings a new question forward, unless the person is already looking at one.
     fn look_at(&mut self, key: &str) { let busy = self.isle.agent.clone().is_some_and(|k| self.agents.get(&k).is_some_and(|s| s.ask.is_some())); if !busy { self.isle.agent = Some(key.into()); self.isle.new_agent = false; self.isle.read_at.jump(0.0); } }
@@ -137,14 +165,14 @@ impl Kelp {
     fn closed_agents(&mut self) { let gone: Vec<String> = self.isle.owners.iter().filter(|(_, p)| !is_agent(**p)).map(|(k, _)| k.clone()).collect(); for k in gone { self.isle.owners.remove(&k); self.isle.windows.remove(&k); if let Some(a) = self.agents.get(&k).and_then(|s| s.ask.as_ref().map(|a| a.id)) { self.replies.remove(&a); } self.agents.list.retain(|s| s.key != k || s.ours); } }
     fn acp(&mut self, id: u64, s: Said) {
         let ask = self.fresh() | 1 << 40; let now = sys::now(); let Some(i) = self.acps.iter().position(|l| l.id == id) else { return }; let (key, agent) = (self.acps[i].key.clone(), self.acps[i].agent);
-        let h = match s { Said::Line(v) => self.acps[i].hear(&v, ask), Said::Ended => { self.acps.remove(i); if let Some(s) = self.agents.get(&key) { s.ours = false; s.ask = None; if s.state != State::Done { s.state = State::Error; s.summary = format!("{} closed before it finished.", agent.name()); self.after(After::Failed, agent); } } return; } };
+        let h = match s { Said::Line(v) => self.acps[i].hear(&v, ask), Said::Ended => { self.acps.remove(i); if let Some(s) = self.agents.get(&key) { s.ours = false; s.ask = None; if s.state != State::Done { s.state = State::Error; s.summary = format!("{} closed before it finished.", agent.name()); self.after(After::Failed, agent, &key); } } return; } };
         for h in h {
             let Some(s) = self.agents.get(&key) else { return }; s.touched = now; let mut set = |st: State, t: String| { if s.state != st { s.since = now; } s.state = st; if !t.is_empty() { s.summary = t; } };
             let r = match h {
                 Happened::Ready => { set(State::Thinking, "Thinking".into()); After::Nothing } Happened::Text => { set(State::Working, String::new()); After::Nothing } Happened::Tool(t) => { if s.ask.is_none() { set(if t == "Thinking" { State::Thinking } else { State::Working }, t); } After::Nothing }
                 Happened::Asked(a) => { set(State::Waiting, a.title.clone()); s.ask = Some(a); After::Asked } Happened::Finished => { set(State::Done, "Finished".into()); s.ask = None; After::Finished }
                 Happened::Failed(e) => { set(State::Error, e); After::Failed } Happened::NeedsSignIn => { set(State::Error, format!("Sign in first: run `{}` in a terminal.", agent.id())); After::Failed }
-            }; if r == After::Asked { self.look_at(&key); } self.after(r, agent);
+            }; if r == After::Asked { self.look_at(&key); } self.after(r, agent, &key);
         }
     }
 
@@ -157,7 +185,8 @@ impl Kelp {
                     // Browsers drop out for a moment between two songs. Keep showing the last one meanwhile.
                     if let Some(cur) = self.player().cloned() { p.retain(|q| q.app != cur.app || !q.title.is_empty()); if p.iter().any(|q| q.app == cur.app) { self.gone = None; } else if !p.iter().any(|q| q.playing) { let t = host::time(); if t < self.gone.get_or_insert((cur.app.clone(), t + 2.5)).1 { p.insert(0, cur); } } else { self.gone = None; } }
                     let (was, on) = (self.song(), self.player().is_some_and(|p| p.playing)); self.players = p; if self.chosen.as_ref().is_some_and(|c| !self.players.iter().any(|p| &p.app == c)) { self.chosen = None; }
-                    if on && !self.player().is_some_and(|p| p.playing) { self.music_until = host::time() + 4.0; } if self.song() != was { self.ask_lyrics(); }
+                    if on && !self.player().is_some_and(|p| p.playing) { self.music_until = host::time() + 4.0; } if self.song() != was { self.ask_lyrics(); if let Some(p) = self.player().filter(|p| p.playing && !p.title.is_empty()) { let (t, a) = (p.title.clone(), p.artist.clone()); self.notify(From::Song, t, a, Pose::Wave, true, 0); } }
+                    for a in self.players.iter().map(|p| p.app.clone()).collect::<Vec<_>>() { if !self.logos.contains_key(&a) && !self.demo { self.logos.insert(a.clone(), None); let bus = self.bus.clone(); std::thread::spawn(move || { unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED); } let l = sys::logo(&a, 64); bus.send(Event::Logo(a, l)); }); } }
                 }
                 Event::Voices(v) => self.voices = v,
                 Event::Lyrics(k, l) => if self.lyrics.0 == k { self.lyrics.1 = l; }, Event::Weather(w) => self.weather = Some(w),
@@ -168,6 +197,9 @@ impl Kelp {
                 Event::HookGone(ask) => { self.replies.remove(&ask); for s in &mut self.agents.list { if s.ask.as_ref().is_some_and(|a| a.id == ask) { s.ask = None; s.state = State::Working; } } }
                 Event::Acp(id, s) => self.acp(id, s),
                 Event::Command(c) => self.command(&c),
+                Event::Logo(a, l) => if let Some(l) = l { let n = self.fresh(); self.logos.insert(a, Some((n, l))); },
+                Event::Camera(e) => if let Some(e) = e { self.cam = None; self.cam_trouble = e; },
+                Event::Captured(r, photo) => { let what = if photo { "Photo" } else { "Screenshot" }; match r { Some((i, f)) => { let c = i.clone(); self.add(i); if !sys::hands_off() { defer(move || { clip::copy(&c); }); } self.notify(From::Capture, format!("{what} saved"), if f.is_some() { "In the Pouch and Pictures" } else { "In the Pouch, ready to paste" }, Pose::Celebrate, true, TAB_POUCH); } None => self.trouble(&format!("{what} could not be saved")) } }
             }
         } host::wake(ISLAND); if host::hwnd(SETTINGS).is_some() { host::wake(SETTINGS); }
     }
@@ -175,27 +207,30 @@ impl Kelp {
     pub fn let_go(&mut self, t: f64) -> Option<f64> { let (app, at) = self.gone.clone()?; if t < at { return Some(at - t); } self.gone = None; if self.player().is_some_and(|p| p.playing) { self.music_until = t + 1.0; } self.players.retain(|p| p.app != app); None }
     fn command(&mut self, c: &str) {
         let (a, rest) = c.split_once(' ').unwrap_or((c, "")); let t = host::time();
-        match a { "open" => { let tab = self.best_tab(); self.open(tab, t) } "settings" => defer(|| prefs::open()), "timer" => { if self.typed(rest) { self.open(TAB_TIME, t); } } "quit" => self.quit(), _ => {} }
+        match a { "open" => { let tab = self.best_tab(); self.open(tab, t) } "settings" => defer(|| prefs::open()), "timer" => { if self.typed(rest) { self.open(TAB_TIME, t); } } "quit" => self.quit(), "pouch" => self.pick(t), "snip" => defer(|| snip::start(false)), "screenshot" => defer(|| snip::start(true)), "camera" => self.open(TAB_SHOT, t), _ => {} }
     }
     pub fn quit(&mut self) { self.save_now(); self.acps.clear(); for (_, (tx, _)) in self.replies.drain() { let _ = tx.send(Reply::Terminal); } defer(sys::untray); host::quit(); }
     fn save_now(&mut self) { if self.pouch_dirty && !self.demo { self.pouch_dirty = false; clip::save(&self.pouch); } }
     /// The tab that fits what is going on.
     pub fn best_tab(&self) -> usize { match self.activity(host::time()).0 { Activity::TimerDone | Activity::Timer => TAB_TIME, Activity::AgentWaiting | Activity::AgentWorking => TAB_AGENTS, Activity::Drop => TAB_POUCH, Activity::Music => 0, Activity::Notice => self.notice.as_ref().map_or(TAB_HOME, |n| n.tab), Activity::Rest => if self.player().is_some() && self.isle.tab == 0 { 0 } else { self.isle.tab } } }
 
+    /// Says so once when the battery runs low, and again only after it has been charged.
+    fn battery(&mut self) { let Some(p) = self.power.percent else { return }; if self.power.plugged || p > 25 { self.low = false; } else if p <= 15 && !self.low { self.low = true; self.notify(From::Battery, format!("{p}% battery left"), "Plug in soon", Pose::Idle, false, TAB_HOME); } }
     fn second(&mut self, h: HWND) {
         let t = host::time(); if !self.players.is_empty() && self.media.stuck() { self.players.clear(); self.gone = None; host::wake(ISLAND); } self.check_timers(); self.save_now(); let l = sys::local(); let m = l.m; let mut draw = self.isle.open || host::hwnd(SETTINGS).is_some();
-        if m != self.minute { self.minute = m; draw = true; self.agents.tidy(sys::now()); self.closed_agents(); if m % 10 == 0 && self.pouch.expire(sys::now(), self.set.clipboard_days) { self.pouch_dirty = true; } let d = l.day(); let n = self.todos.len(); self.todos.retain(|x| !x.done || x.day == d); if n != self.todos.len() { self.save_todos(); } }
+        if m != self.minute { self.minute = m; draw = true; self.power = sys::power(); self.battery(); self.agents.tidy(sys::now()); self.closed_agents(); if m % 10 == 0 && self.pouch.expire(sys::now(), self.set.clipboard_days) { self.pouch_dirty = true; } let d = l.day(); let n = self.todos.len(); self.todos.retain(|x| !x.done || x.day == d); if n != self.todos.len() { self.save_todos(); } }
         if self.isle.open { self.mic = sys::mic_muted(); self.weather_check(t); } if host::hwnd(SETTINGS).is_some() { self.usage.read(); }
-        if let Some(n) = &self.notice { if n.until < t { self.notice = None; draw = true; } else if n.alarm && self.set.sounds && t > self.next_chime { self.next_chime = t + 4.0; sys::chime(); } }
+        if let Some(n) = &self.notice { if n.until < t { self.next_notice(t); draw = true; } else if n.alarm && self.set.sounds && t > self.next_chime { self.next_chime = t + 4.0; sys::chime(); } }
         // An unanswered question goes back to the terminal, so nobody sits waiting there for Kelp.
         let old: Vec<u64> = self.replies.iter().filter(|(_, (_, at))| t - at > 150.0).map(|r| *r.0).collect(); for a in old { if let Some((tx, _)) = self.replies.remove(&a) { let _ = tx.send(Reply::Terminal); } for s in &mut self.agents.list { if s.ask.as_ref().is_some_and(|x| x.id == a) { s.ask = None; s.summary = "Waiting in the terminal".into(); } } draw = true; }
-        let full = self.set.hide_in_fullscreen && sys::full_screen(h); if full != self.full { self.full = full; if full { self.shut(false); } defer(move || host::show(ISLAND, !full)); } if draw { host::wake(ISLAND); if host::hwnd(SETTINGS).is_some() { host::wake(SETTINGS); } }
+        let full = self.set.hide_in_fullscreen && sys::full_screen(h, self.anchor.s); if full != self.full { self.full = full; if full { self.shut(false); } defer(move || host::show(ISLAND, !full)); } if draw { host::wake(ISLAND); if host::hwnd(SETTINGS).is_some() { host::wake(SETTINGS); } }
     }
     /// Follows a held mouse button, in case it is carrying a file towards the top of the screen.
     fn follow(&mut self, h: HWND) {
         unsafe {
-            let held = GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON.0 } else { VK_LBUTTON.0 } as i32) < 0; let mut p = Default::default(); let _ = GetCursorPos(&mut p); let (s, k) = host::screen(); let mid = match self.set.place { Place::Centre => (s.left + s.right) as f32 / 2.0, Place::Left => s.left as f32 + 364.0 * k, Place::Right => s.right as f32 - 364.0 * k };
-            let near = held && !self.isle.open && ((p.x as f32 - mid) / k).abs() < 300.0 && ((p.y - s.top) as f32) < 84.0 * k && p.y >= s.top; if near != self.catch && !self.drag { self.catch = near; host::wake(ISLAND); } if !held { let _ = KillTimer(Some(h), 2); if self.catch { self.catch = false; host::wake(ISLAND); } }
+            let held = GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON.0 } else { VK_LBUTTON.0 } as i32) < 0; let mut p = Default::default(); let _ = GetCursorPos(&mut p); let a = self.anchor; let (dx, dy) = ((p.x as f32 - a.mid).abs() / a.k, (p.y as f32 - a.top) / a.k);
+            // Hanging at the top it waits with open arms. Elsewhere it only watches its own surroundings.
+            let near = held && self.isle.carry.is_none() && !self.isle.open && dx < if a.free { 150.0 } else { 300.0 } && (0.0..84.0).contains(&dy); if near != self.catch && !self.drag { self.catch = near; host::wake(ISLAND); } if !held { let _ = KillTimer(Some(h), 2); if self.catch { self.catch = false; host::wake(ISLAND); } }
         }
     }
 }
@@ -208,22 +243,22 @@ unsafe extern "system" fn captured(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _:
 unsafe extern "system" fn foreground(_: HWINEVENTHOOK, _: u32, w: HWND, _: i32, _: i32, _: u32, _: u32) { if let Some(h) = host::hwnd(ISLAND) { if w != h { let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } let _ = PostMessageW(Some(h), WM_TIMER, WPARAM(1), LPARAM(0)); } }
 
 impl App for Kelp {
-    fn frame(&mut self, win: Name, ui: &mut Ui) -> (f32, f32, f32, f32) { if win == ISLAND { self.island(ui) } else { self.prefs(win, ui); (0.0, 0.0, 0.0, 0.0) } }
+    fn frame(&mut self, win: Name, ui: &mut Ui) -> (f32, f32, f32, f32) { if win == ISLAND { self.island(ui) } else if win == snip::SNIP { self.snip_frame(ui); (0.0, 0.0, 0.0, 0.0) } else { self.prefs(win, ui); (0.0, 0.0, 0.0, 0.0) } }
     fn any(&mut self) -> &mut dyn std::any::Any { self }
     fn still(&self) -> bool { self.motion == Motion::Still }
-    fn closed(&mut self, win: Name) { if win == prefs::WELCOME { self.set.set_up = true; self.changed(); } defer(move || host::close(win)); }
+    fn closed(&mut self, win: Name) { if self.prefs.keys.take().is_some() { self.bind(); } if win == prefs::WELCOME { self.set.set_up = true; self.changed(); } defer(move || host::close(win)); }
     fn message(&mut self, win: Name, h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
-        if win != ISLAND { return None; } let t = host::time();
+        if win == snip::SNIP && msg == WM_ACTIVATE && wp.0 & 0xFFFF == 0 { defer(|| host::close(snip::SNIP)); return None; } if win != ISLAND { return None; } let t = host::time(); if self.explorer != 0 && msg == self.explorer { sys::tray(h); return None; }
         match msg {
             crate::bus::POLL => { self.poll(); Some(0) }
-            WM_TIMER => { match wp.0 { 1 => self.second(h), 2 => self.follow(h), 3 => { self.check_timers(); self.save_timers(); } _ => return None } Some(0) }
-            WM_CLIPBOARDUPDATE => { if self.set.clipboard && !self.clipboard_paused { let skip = self.set.clipboard_skip_apps.clone(); if let Some(i) = clip::read(h, &skip) { self.add(i); } } Some(0) }
-            WM_HOTKEY => { if self.isle.open { self.shut(true); } else { let b = self.best_tab(); self.open(b, t); self.isle.by_key = true; } Some(0) }
+            WM_TIMER => { match wp.0 { 1 => self.second(h), 2 => self.follow(h), 3 => { self.check_timers(); self.save_timers(); } 4 => unsafe { let _ = KillTimer(Some(h), 4); let f = GetForegroundWindow(); if self.paste_to != 0 && f.0 as isize == self.paste_to { sys::press_paste(); } self.paste_to = 0; } _ => return None } Some(0) }
+            WM_CLIPBOARDUPDATE => { if self.set.clipboard && !self.clipboard_paused { let skip = self.set.clipboard_skip_apps.clone(); if let Some(i) = clip::read(h, &skip) { let n = kelp_core::short(&i.name(), 60); self.add(i); self.notify(From::Copy, "Kept in the Pouch", n, Pose::Wave, true, TAB_POUCH); } } Some(0) }
+            WM_HOTKEY => { if wp.0 == 2 { self.pick(t); } else if wp.0 == 3 { defer(|| snip::start(false)); } else if self.isle.open { self.shut(true); } else { let b = self.best_tab(); self.open(b, t); self.isle.by_key = true; } Some(0) }
             WM_ACTIVATE => { if wp.0 & 0xFFFF == 0 && !self.hold && self.isle.open { self.back_to = 0; self.shut(false); } self.hold = false; None }
-            WM_POWERBROADCAST => { self.power = sys::power(); self.think_motion(); self.check_timers(); host::wake(ISLAND); None }
+            WM_POWERBROADCAST => { self.power = sys::power(); self.think_motion(); self.battery(); self.check_timers(); host::wake(ISLAND); None }
             WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => { self.think_motion(); self.place(); None }
             WM_ENDSESSION => { self.save_now(); None }
-            sys::TRAY => { match lp.0 as u32 & 0xFFFF { WM_LBUTTONUP => { let b = self.best_tab(); self.open(b, t); } WM_RBUTTONUP => { let paused = self.clipboard_paused; defer(move || { let m = sys::menu(h, &[("Open Kelp", false), ("Settings", false), ("", false), ("Pause clipboard history", paused), ("", false), ("Quit Kelp", false)]); with(move |k| match m { Some(0) => { let b = k.best_tab(); k.open(b, host::time()) } Some(1) => defer(|| prefs::open()), Some(3) => k.clipboard_paused = !k.clipboard_paused, Some(5) => k.quit(), _ => {} }); }); } _ => {} } Some(0) }
+            sys::TRAY => { match lp.0 as u32 & 0xFFFF { WM_LBUTTONUP => { let b = self.best_tab(); self.open(b, t); } WM_RBUTTONUP => { let (paused, quiet) = (self.clipboard_paused, self.set.quiet); defer(move || { let m = sys::menu(h, &[("Open Kelp", false), ("Open the Pouch", false), ("Take a screenshot", false), ("Settings", false), ("", false), ("Quiet notifications", quiet), ("Pause clipboard history", paused), ("", false), ("Quit Kelp", false)]); with(move |k| match m { Some(0) => { let b = k.best_tab(); k.open(b, host::time()) } Some(1) => k.open(TAB_POUCH, host::time()), Some(2) => defer(|| snip::start(false)), Some(3) => defer(|| prefs::open()), Some(5) => { k.set.quiet ^= true; k.changed(); } Some(6) => k.clipboard_paused = !k.clipboard_paused, Some(8) => k.quit(), _ => {} }); }); } _ => {} } Some(0) }
             _ => None,
         }
     }

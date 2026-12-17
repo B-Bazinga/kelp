@@ -4,6 +4,7 @@
 mod acp;
 mod app;
 mod bus;
+mod cam;
 mod clip;
 #[cfg(feature = "demo")]
 mod demo;
@@ -11,7 +12,9 @@ mod island;
 mod media;
 mod net;
 mod panels;
+mod notes;
 mod prefs;
+mod snip;
 mod sys;
 
 use bus::{Bus, Event, Reply};
@@ -19,7 +22,7 @@ use kelp_core::agents::{answer, Agent};
 use std::{sync::{atomic::{AtomicU64, Ordering::Relaxed}, mpsc::channel}, time::Duration};
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect(); kelp_ui::host::init();
+    let args: Vec<String> = std::env::args().skip(1).collect(); std::panic::set_hook(Box::new(crashed)); if args.iter().any(|a| a == "--again") { std::thread::sleep(Duration::from_millis(900)); } kelp_ui::host::init();
     #[cfg(feature = "demo")]
     if args.first().is_some_and(|a| a == "--shots") { return demo::shots(&args[1], args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1.0)); }
     #[cfg(feature = "demo")]
@@ -27,7 +30,13 @@ fn main() {
     let k = app::Kelp::new(); let bus = k.bus.clone();
     // Only one Kelp at a time. A second start opens the first one.
     if !kelp_link::serve(move |l| talk(l, &bus)) { if !args.iter().any(|a| a == "--quiet") { if let Some(mut l) = kelp_link::call() { l.send("{\"command\":\"open\"}"); l.read(); } } return; }
-    let spec = k.spec(); kelp_ui::host::run(Box::new(k), move || { kelp_ui::host::open(app::ISLAND, spec, true); app::with(|k| k.begin()); });
+    let spec = k.spec(); kelp_ui::host::run(Box::new(k), move || { kelp_ui::host::open(app::ISLAND, spec, true); app::with(|k| k.begin()); }); kelp_ui::host::end()
+}
+/// Writes down what went wrong, and starts again, unless Kelp has only just started.
+fn crashed(i: &std::panic::PanicHookInfo) {
+    let what = i.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| i.payload().downcast_ref::<String>().cloned()).unwrap_or_default(); let at = i.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default(); let l = sys::local();
+    sys::write("crash.txt", format!("Kelp {} stopped on {}-{:02}-{:02} at {:02}:{:02}:{:02}\n{at}\n{what}\n", env!("CARGO_PKG_VERSION"), l.y, l.mo, l.d, l.h, l.m, l.s).as_bytes());
+    if !sys::hands_off() && kelp_ui::host::time() > 20.0 { if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).args(["--quiet", "--again"]).spawn(); } }
 }
 
 /// One call from the helper.

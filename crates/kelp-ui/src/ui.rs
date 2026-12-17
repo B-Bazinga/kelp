@@ -26,7 +26,7 @@ pub enum Role { Button, Switch, Slider, Field, Tab, Text, Radio, Check }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node { pub id: Id, pub role: Role, pub label: String, pub value: String, pub on: Option<bool>, pub rect: (f32, f32, f32, f32) }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Cursor { #[default] Arrow, Hand, Text, Grab }
+pub enum Cursor { #[default] Arrow, Hand, Text, Grab, Cross }
 
 #[derive(Default)]
 struct Edit { caret: usize, mark: usize, scroll: f32, blink: f64 }
@@ -49,14 +49,14 @@ pub struct Ui<'a> {
     pub live: bool,
     /// No movement, for people who ask for that.
     pub still: bool,
-    pub cursor: Cursor, pub moving: bool, pub wake: Option<f32>, hits: Option<(f32, f32, f32, f32)>,
+    pub cursor: Cursor, pub moving: bool, pub wake: Option<f32>, /** Where the window should be from this frame on, in screen pixels. */ pub origin: Option<(i32, i32)>, hits: Option<(f32, f32, f32, f32)>,
 }
 
 pub const BODY: Style = Style::new(Font::Text, 13.0);
 pub const STRONG: Style = Style::new(Font::Bold, 13.0);
 
 impl<'a> Ui<'a> {
-    pub fn new(p: &'a mut Painter, i: &'a mut Input, m: &'a mut Memory, dt: f32, t: f64, still: bool) -> Self { m.order.clear(); m.nodes.clear(); m.frame += 1; Ui { p, i, m, dt, t, live: true, still, cursor: Cursor::Arrow, moving: false, wake: None, hits: None } }
+    pub fn new(p: &'a mut Painter, i: &'a mut Input, m: &'a mut Memory, dt: f32, t: f64, still: bool) -> Self { m.order.clear(); m.nodes.clear(); m.frame += 1; Ui { p, i, m, dt, t, live: true, still, cursor: Cursor::Arrow, moving: false, wake: None, origin: None, hits: None } }
     /// Draw again as soon as possible.
     pub fn animate(&mut self) { self.moving = true; }
     /// Draw again in `s` seconds, for slow things.
@@ -135,11 +135,11 @@ impl<'a> Ui<'a> {
         let w = 26.0 + press * 5.0; let left = x + 4.0 + k * (50.0 - w); self.p.round(left, y + 4.0, w, 26.0, 13.0, FOAM.mix(GOLD, k.clamp(0.0, 1.0)));
         self.outline(r, x, y, 58.0, 34.0, 17.0); r.click
     }
-    /// A row of choices that ends at `right`. Returns the new choice.
+    /// A row of choices that ends at `right`. Returns the new choice. An `at` past the end means none of them.
     pub fn segment(&mut self, id: Id, label: &str, names: &[&str], right: f32, y: f32, at: usize) -> Option<usize> {
         let s = Style::new(Font::Bold, 14.0); let ws: Vec<f32> = names.iter().map(|n| self.p.width(n, s) + 30.0).collect(); let total: f32 = ws.iter().sum::<f32>() + 8.0;
         let x = right - total; self.p.round(x, y, total, 46.0, 14.0, FOG); let mut out = None;
-        let (tx, tw) = (self.spring(id, 0, x + 4.0 + ws[..at].iter().sum::<f32>(), SURFACE), self.spring(id, 1, ws[at], SURFACE)); self.p.round(tx, y + 4.0, tw, 38.0, 11.0, INK);
+        let (tx, tw) = (self.spring(id, 0, x + 4.0 + ws.iter().take(at).sum::<f32>(), SURFACE), self.spring(id, 1, ws.get(at).copied().unwrap_or(0.0), SURFACE)); if tw > 1.0 { self.p.round(tx, y + 4.0, tw, 38.0, 11.0, INK); }
         let mut l = x + 4.0;
         for (i, n) in names.iter().enumerate() {
             let one = key((id, i)); let r = self.hit_as(one, Role::Radio, &format!("{label}: {n}"), "", Some(i == at), l, y + 4.0, ws[i], 38.0); if r.click && i != at { out = Some(i); }

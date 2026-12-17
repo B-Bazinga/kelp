@@ -11,6 +11,12 @@ pub enum Event {
     /// A hook spoke. The sender carries the answer back when the hook is waiting for one.
     Hook(Agent, serde_json::Value, Vec<u32>, isize, Option<Sender<Reply>>, u64), HookGone(u64),
     Acp(u64, crate::acp::Said), Command(String),
+    /// The camera has a new picture, or could not start.
+    Camera(Option<String>),
+    /// A photo or screenshot is in the Pouch and, maybe, in a file.
+    Captured(Option<(Item, Option<String>)>, bool),
+    /// The icon of a music player, as Windows shows it.
+    Logo(String, Option<kelp_ui::Pixels>),
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reply { Yes, No, Terminal }

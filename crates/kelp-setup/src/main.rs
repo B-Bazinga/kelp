@@ -32,7 +32,7 @@ fn main() {
     }
     let s = Setup { plan, off, files, me, had: found.map(|f| f.1).filter(|_| !off), step: Step::Ask, rx: None, bar: Spring::new(0.0, SETTLE), began: 0.0, real: 0.0, scene: Scene::new(false), up: Spring::new(1.0, SURFACE) };
     if let Some(d) = after("/shots") { return shots(s, d); }
-    host::run(Box::new(s), || host::open(WIN, Spec { title: "Kelp Setup", w: 720.0, h: 560.0, layered: false, origin: (0, 0), scale: 1.0, caption: 232.0 }, true));
+    host::run(Box::new(s), || host::open(WIN, Spec { title: "Kelp Setup", w: 720.0, h: 560.0, layered: false, origin: (0, 0), scale: 1.0, caption: 232.0, cover: false }, true)); host::end()
 }
 fn with(f: impl FnOnce(&mut Setup)) { host::with_app(|a| if let Some(s) = a.any().downcast_mut::<Setup>() { f(s) }); host::wake(WIN); }
 /// Always ends in a folder of Kelp's own.
@@ -59,7 +59,7 @@ impl Setup {
         let t = if ui.still { 0.0 } else { ui.t }; let Some(c) = &mut self.scene else { return }; c.night.aim(gone as u8 as f32); c.step(ui.dt, ui.still); let sea = c.draw(ui.p, 0.0, 0.0, 720.0, 232.0, 1.5, 40.0); let bob = (t * 1.6).sin() as f32 * 3.0;
         let (s, x, y) = if self.step == Step::Busy { (&sprites::SWIM, -60.0 + 840.0 * self.bar.x, sea + 50.0 + bob) } else { (&sprites::FLOAT, 353.0, sea + 60.0 + bob) };
         if self.up.x > 0.01 { ui.p.save(); ui.p.clip(0.0, 0.0, 720.0, 232.0); ui.p.pebble(s, x, y + (1.0 - self.up.x) * 170.0, 2.0, t); ui.p.restore(); } if !ui.still { ui.later(1.0 / 60.0); }
-        if !gone { if let Some(g) = ui.p.island(360.0, 132.0, 30.0, 15.0) { ui.p.fill(&g, SLATE); ui.p.pebble(&sprites::SLEEP, 330.0, 29.0, 1.0, t); ui.p.text(414.0, 15.0, "Kelp", Style::new(Font::Bold, 13.0).right(), FOAM); } }
+        if !gone { if let Some(g) = ui.p.island(360.0, 132.0, 30.0, 15.0, 0.0) { ui.p.fill(&g, SLATE); ui.p.pebble(&sprites::SLEEP, 330.0, 29.0, 1.0, t); ui.p.text(414.0, 15.0, "Kelp", Style::new(Font::Bold, 13.0).right(), FOAM); } }
     }
     fn ask(&mut self, ui: &mut Ui) {
         if self.off {

@@ -7,7 +7,7 @@ impl App for Demo {
         let b: Vec<f32> = (0..32).map(|i| (0.4 + 0.4 * (i as f32 * 0.7).sin()).max(0.0)).collect();
         self.r.out.aim(1.0); self.r.step(ui.dt, true); self.s.step(ui.dt, false);
         let surf = self.s.draw(ui.p, 0.0, 0.0, 720.0, 232.0, 1.5, 40.0); ui.p.pebble(&sprites::RAFT, 340.0, surf + 14.0, 1.5, ui.t);
-        if let Some(g) = ui.p.island(360.0, 132.0, 30.0, 15.0) { ui.p.fill(&g, SLATE); } ui.p.pebble(&sprites::SLEEP, 330.0, 29.0, 1.0, ui.t); ui.p.text(412.0, 15.0, "9:41", Style::new(Font::Time, 11.0).right(), FOAM);
+        if let Some(g) = ui.p.island(360.0, 132.0, 30.0, 15.0, 0.0) { ui.p.fill(&g, SLATE); } ui.p.pebble(&sprites::SLEEP, 330.0, 29.0, 1.0, ui.t); ui.p.text(412.0, 15.0, "9:41", Style::new(Font::Time, 11.0).right(), FOAM);
         for k in 0..3 {
             let x = 12.0 + k as f32 * 236.0; ui.p.save(); ui.p.clip_round(x, 244.0, 224.0, 200.0, 14.0); ui.p.rect(x, 244.0, 224.0, 200.0, SLATE); ui.p.translate(x, 244.0);
             match k { 0 => ring(ui.p, 112.0, 100.0, 68.0, &b, GOLD, 1.0), 1 => tide(ui.p, 224.0, 200.0, &b, ui.t, GOLD, 1.0), _ => self.f.draw(ui.p, 224.0, 200.0, &b[..16], ui.t, ui.dt, (-9.0, 0.0), 1.0) }

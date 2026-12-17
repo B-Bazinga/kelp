@@ -37,7 +37,7 @@ fn bmp(d: Vec<u8>) -> Vec<u8> {
     let u = |i: usize| d.get(i..i + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])); let (head, bits, comp, used) = (u(0), u(12) >> 16, u(16), u(32));
     let pal = if bits <= 8 { (if used == 0 { 1 << bits } else { used }) * 4 } else if comp == 3 && head == 40 { 12 } else { 0 }; let mut o = b"BM".to_vec(); o.extend((14 + d.len() as u32).to_le_bytes()); o.extend([0; 4]); o.extend((14 + head + pal).to_le_bytes()); o.extend(d); o
 }
-fn picture(mut i: Item, b: &[u8]) -> Option<Item> {
+pub fn picture(mut i: Item, b: &[u8]) -> Option<Item> {
     let mut px = decode(b, 8192)?; if px.data.chunks_exact(4).all(|p| p[3] == 0) { for p in px.data.chunks_exact_mut(4) { p[3] = 255; } }
     let name = format!("clips/{:016x}.bin", kelp_ui::gfx::key((&px.data, px.w))); i.size = (px.w, px.h); let tmp = sys::home().join("clips").join("new.tmp.png"); let _ = std::fs::create_dir_all(tmp.parent()?);
     save_png(&px, &tmp.to_string_lossy()).ok()?; let png = std::fs::read(&tmp).ok()?; let _ = std::fs::remove_file(&tmp); if !sys::write(&name, &sys::lock(&png)?) { return None; } i.image = Some(name); Some(i)
@@ -126,7 +126,7 @@ mod tests {
         use windows::Win32::System::StationsAndDesktops::*; let home = std::env::temp_dir().join("kelp-clip-test"); std::env::set_var("KELP_HOME", &home);
         std::thread::spawn(move || unsafe {
             let s = CreateWindowStationW(None, 0, 0x37F, None).unwrap(); SetProcessWindowStation(s).unwrap(); let d = CreateDesktopW(w!("kelp"), None, None, DESKTOP_CONTROL_FLAGS(0), 0x1FF, None).unwrap(); SetThreadDesktop(d).unwrap(); host::init();
-            host::open("island", host::Spec { title: "test", w: 10.0, h: 10.0, layered: true, origin: (0, 0), scale: 1.0, caption: 0.0 }, false); let h = host::hwnd("island").unwrap(); let again = |i: &Item| { assert!(copy(i), "{i:?}"); assert!(read(h, &[]).is_none(), "Kelp must not record its own copy"); OURS.with(|o| o.set(0)); read(h, &[]).unwrap() };
+            host::open("island", host::Spec { title: "test", w: 10.0, h: 10.0, layered: true, origin: (0, 0), scale: 1.0, caption: 0.0, cover: false }, false); let h = host::hwnd("island").unwrap(); let again = |i: &Item| { assert!(copy(i), "{i:?}"); assert!(read(h, &[]).is_none(), "Kelp must not record its own copy"); OURS.with(|o| o.set(0)); read(h, &[]).unwrap() };
             let t = Item { kind: Kind::Text, text: "mooring \u{1F9A6} 日本".into(), ..Default::default() }; assert_eq!(again(&t).text, t.text);
             let f = Item { kind: Kind::Files, files: vec![std::env::current_exe().unwrap().to_string_lossy().into_owned()], ..Default::default() }; let r = again(&f); assert_eq!((r.kind, r.files), (Kind::Files, f.files));
             let mut px = Pixels::new(3, 2); for i in 0..6 { px.set(i % 3, i / 3, kelp_ui::theme::GOLD); } let tmp = home.join("in.png"); std::fs::create_dir_all(&home).unwrap(); save_png(&px, &tmp.to_string_lossy()).unwrap(); let p = picture(Item { kind: Kind::Image, ..Default::default() }, &std::fs::read(&tmp).unwrap()).unwrap(); let r = again(&p); assert_eq!((r.kind, r.size, &r.image), (Kind::Image, (3, 2), &p.image));

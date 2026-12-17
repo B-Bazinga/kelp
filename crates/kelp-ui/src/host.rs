@@ -11,7 +11,7 @@ use windows::Win32::System::{DataExchange::*, LibraryLoader::GetModuleHandleW, M
 use windows::Win32::UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
 pub type Name = &'static str;
-pub struct Spec { pub title: &'static str, pub w: f32, pub h: f32, pub layered: bool, pub origin: (i32, i32), pub scale: f32, /** Height of the strip that moves the window. */ pub caption: f32 }
+pub struct Spec { pub title: &'static str, pub w: f32, pub h: f32, pub layered: bool, pub origin: (i32, i32), pub scale: f32, /** Height of the strip that moves the window. */ pub caption: f32, /** Covers exactly the place it is given, above everything. */ pub cover: bool }
 
 pub trait App {
     /// Draws a window. For the island, returns the part that has anything in it: x, y, w, h.
@@ -38,6 +38,8 @@ pub fn time() -> f64 { START.with(|s| { if s.get().is_none() { s.set(Some(Instan
 /// Runs `f` once nothing is being drawn. Anything that can send window messages must go through here.
 pub fn defer(f: impl FnOnce() + 'static) { LATER.with(|l| l.borrow_mut().push(Box::new(f))); }
 pub fn hwnd(name: Name) -> Option<HWND> { HWNDS.with(|h| h.borrow().iter().find(|x| x.0 == name).map(|x| x.1)) }
+/// Something is being drawn right now, so the list of windows is in use.
+fn busy() -> bool { WINS.with(|w| w.try_borrow_mut().is_err()) }
 /// Asks for a new frame now.
 pub fn wake(name: Name) { WINS.with(|w| { if let Ok(mut w) = w.try_borrow_mut() { if let Some(w) = w.iter_mut().find(|w| w.name == name) { w.due = Some(Instant::now()); } } else { defer(move || wake(name)); } }); }
 pub fn with_app<R>(f: impl FnOnce(&mut dyn App) -> R) -> Option<R> { APP.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(|a| f(a.as_mut())))) }
@@ -45,21 +47,25 @@ pub fn with_app<R>(f: impl FnOnce(&mut dyn App) -> R) -> Option<R> { APP.with(|a
 pub fn init() { unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); let _ = OleInitialize(None); time(); } }
 /// The main screen: its edges in pixels, and its scale.
 pub fn screen() -> (RECT, f32) { unsafe { let m = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY); (monitor(m), dpi(m)) } }
+/// The same for the screen nearest to a point.
+pub fn screen_at(x: i32, y: i32) -> (RECT, f32) { unsafe { let m = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST); (monitor(m), dpi(m)) } }
+pub fn pointer() -> (i32, i32) { let mut p = POINT::default(); unsafe { let _ = GetCursorPos(&mut p); } (p.x, p.y) }
 pub unsafe fn monitor(m: HMONITOR) -> RECT { let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() }; let _ = GetMonitorInfoW(m, &mut i); i.rcMonitor }
 unsafe fn dpi(m: HMONITOR) -> f32 { let (mut x, mut y) = (96, 96); let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y); x as f32 / 96.0 }
 
 /// Opens a window, or brings it forward if it is already there.
 pub fn open(name: Name, mut spec: Spec, show: bool) {
+    if busy() { return defer(move || open(name, spec, show)); }
     if let Some(h) = hwnd(name) { unsafe { let _ = ShowWindow(h, SW_RESTORE); let _ = SetForegroundWindow(h); } return wake(name); }
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap().into(); let class = w!("KelpWindow");
         let icon = LoadIconW(Some(inst), PCWSTR(1 as _)).unwrap_or_default();
         RegisterClassExW(&WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class, hIcon: icon, hIconSm: icon, ..Default::default() });
-        let (ex, style) = if spec.layered { (WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, WS_POPUP) } else { (WS_EX_APPWINDOW, WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN) };
-        if !spec.layered { let (r, k) = screen(); spec.scale = k; spec.origin = ((r.left + r.right - (spec.w * k) as i32) / 2, (r.top + r.bottom - (spec.h * k) as i32) / 2); }
+        let (ex, style) = if spec.layered { (WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, WS_POPUP) } else if spec.cover { (WS_EX_TOPMOST | WS_EX_TOOLWINDOW, WS_POPUP) } else { (WS_EX_APPWINDOW, WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN) };
+        if !spec.layered && !spec.cover { let (r, k) = screen(); spec.scale = k; spec.origin = ((r.left + r.right - (spec.w * k) as i32) / 2, (r.top + r.bottom - (spec.h * k) as i32) / 2); }
         let (pw, ph) = ((spec.w * spec.scale).ceil() as i32, (spec.h * spec.scale).ceil() as i32);
         let Ok(h) = CreateWindowExW(ex, class, &HSTRING::from(spec.title), style, spec.origin.0, spec.origin.1, pw, ph, None, None, Some(inst), None) else { return };
-        if !spec.layered { let round = DWMWCP_ROUND; let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4); }
+        if !spec.layered && !spec.cover { let round = DWMWCP_ROUND; let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4); }
         let Ok(p) = Painter::new(spec.w, spec.h, spec.scale) else { let _ = DestroyWindow(h); return };
         HWNDS.with(|w| w.borrow_mut().push((name, h)));
         WINS.with(|w| w.borrow_mut().push(Win { name, hwnd: h, p, i: Input::default(), m: Memory::default(), access: Access::new(h), spec, due: Some(Instant::now()), last: Instant::now(), ran: false, cursor: Cursor::Arrow, shown: show, area: (0, 0, 0, 0), high: 0 }));
@@ -67,16 +73,19 @@ pub fn open(name: Name, mut spec: Spec, show: bool) {
     }
 }
 pub fn close(name: Name) {
+    if busy() { return defer(move || close(name)); }
     let Some(h) = hwnd(name) else { return };
     HWNDS.with(|w| w.borrow_mut().retain(|x| x.0 != name)); let gone = WINS.with(|w| { let mut w = w.borrow_mut(); w.iter().position(|x| x.name == name).map(|i| w.remove(i)) });
     unsafe { let _ = DestroyWindow(h); } drop(gone);
 }
 pub fn show(name: Name, on: bool) {
+    if busy() { return defer(move || show(name, on)); }
     let Some(h) = hwnd(name) else { return }; WINS.with(|w| { if let Some(w) = w.borrow_mut().iter_mut().find(|w| w.name == name) { w.shown = on; w.due = Some(Instant::now()); w.ran = false; } });
     unsafe { let _ = ShowWindow(h, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }); }
 }
 /// Moves the island to another place or scale.
 pub fn place(name: Name, origin: (i32, i32), scale: f32) {
+    if busy() { return defer(move || place(name, origin, scale)); }
     WINS.with(|w| if let Some(w) = w.borrow_mut().iter_mut().find(|w| w.name == name) { w.spec.origin = origin; if w.spec.scale != scale { w.spec.scale = scale; if let Ok(p) = Painter::new(w.spec.w, w.spec.h, scale) { w.p = p; } } w.area = (0, 0, 0, 0); w.due = Some(Instant::now()); });
 }
 
@@ -108,7 +117,7 @@ pub fn tick() -> Option<Duration> {
             w.access.take(&mut w.m);
             let still = app.still(); w.p.begin(if w.spec.layered { None } else { Some(crate::theme::FOAM) });
             let mut ui = Ui::new(&mut w.p, &mut w.i, &mut w.m, dt, time(), still); let area = app.frame(w.name, &mut ui); ui.finish();
-            let (moving, next, cursor) = (ui.moving, ui.wake, ui.cursor); w.cursor = cursor; w.i.next();
+            let (moving, next, cursor, at) = (ui.moving, ui.wake, ui.cursor, ui.origin); if let Some(o) = at { w.spec.origin = o; } w.cursor = cursor; w.i.next();
             if !w.p.end() { if let Ok(p) = Painter::new(w.spec.w, w.spec.h, w.spec.scale) { w.p = p; } w.due = Some(now); continue; }
             w.due = if moving { Some(now) } else { next.map(|s| now + Duration::from_secs_f32(s)) }; w.ran = w.due.is_some_and(|d| d < now + Duration::from_millis(60));
             unsafe { w.present(area); } w.access.update(&w.m, w.spec.title, w.spec.scale, (w.area.0, w.area.1));
@@ -153,7 +162,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let c = wp.0 as u16; if (0xD800..0xDC00).contains(&c) { w.high = c; return; }
                 let t = if (0xDC00..0xE000).contains(&c) { String::from_utf16_lossy(&[std::mem::take(&mut w.high), c]) } else { char::from_u32(c as u32).filter(|c| !c.is_control()).map(String::from).unwrap_or_default() }; w.i.text.push_str(&t);
             }
-            WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT => { let c = match w.cursor { Cursor::Arrow => IDC_ARROW, Cursor::Hand => IDC_HAND, Cursor::Text => IDC_IBEAM, Cursor::Grab => IDC_SIZEALL }; SetCursor(LoadCursorW(None, c).ok()); used = Some(1); return; }
+            WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT => { let c = match w.cursor { Cursor::Arrow => IDC_ARROW, Cursor::Hand => IDC_HAND, Cursor::Text => IDC_IBEAM, Cursor::Grab => IDC_SIZEALL, Cursor::Cross => IDC_CROSS }; SetCursor(LoadCursorW(None, c).ok()); used = Some(1); return; }
             WM_MOUSEACTIVATE if w.spec.layered => { used = Some(MA_NOACTIVATE as isize); return; }
             WM_NCHITTEST if !w.spec.layered => {
                 let mut pt = POINT { x: (lp.0 & 0xFFFF) as i16 as i32, y: ((lp.0 >> 16) & 0xFFFF) as i16 as i32 }; let _ = ScreenToClient(hwnd, &mut pt); let (x, y) = (pt.x as f32 / w.spec.scale, pt.y as f32 / w.spec.scale);
@@ -187,6 +196,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 }
 
 pub fn quit() { defer(|| unsafe { PostQuitMessage(0) }); }
+/// The last thing a program does. Ending here, once the windows are gone, keeps Direct2D and COM from being taken apart while Windows unloads them.
+pub fn end() -> ! {
+    for n in HWNDS.with(|h| h.borrow().iter().map(|x| x.0).collect::<Vec<_>>()) { close(n); } let _ = APP.with(|a| a.borrow_mut().take().map(std::mem::forget));
+    unsafe { let _ = TerminateProcess(GetCurrentProcess(), 0); } std::process::abort()
+}
 
 pub fn copy_text(s: &str) -> bool {
     unsafe {

@@ -284,12 +284,18 @@ impl Painter {
     pub fn poly(&mut self, pts: &[(f32, f32)], c: Colour) { if let Some(g) = self.lines(pts, true) { self.fill(&g, c); } }
     pub fn stroke(&mut self, pts: &[(f32, f32)], t: f32, c: Colour) { if let Some(g) = self.lines(pts, false) { unsafe { self.rt.DrawGeometry(&g, self.ink(c), t, &self.s.round) } } }
     pub fn fill(&mut self, g: &ID2D1PathGeometry, c: Colour) { unsafe { self.rt.FillGeometry(g, self.ink(c), None) } }
+    pub fn trace(&mut self, g: &ID2D1PathGeometry, t: f32, c: Colour) { unsafe { self.rt.DrawGeometry(g, self.ink(c), t, None) } }
     /// The island: hangs from the top edge, with small corners that curve outwards and round ones below.
-    pub fn island(&self, cx: f32, w: f32, h: f32, r: f32) -> Option<ID2D1PathGeometry> {
-        let (x, c, r) = (cx - w / 2.0, 14f32.min(h * 0.34), r.min(h / 2.0).min(w / 2.0).max(0.1));
+    /// `free` runs from 0 to 1 as it lets go of the edge: the outward corners draw in, then the top rounds off like the bottom.
+    pub fn island(&self, cx: f32, w: f32, h: f32, r: f32, free: f32) -> Option<ID2D1PathGeometry> {
+        let (x, r) = (cx - w / 2.0, r.min(h / 2.0).min(w / 2.0).max(0.1)); let c = 14f32.min(h * 0.34) * (1.0 - free * 2.0).max(0.0); let t = r * (free * 2.0 - 1.0).clamp(0.0, 1.0);
         let arc = |s: &ID2D1GeometrySink, x: f32, y: f32, r: f32, cw: bool| unsafe {
             s.AddArc(&D2D1_ARC_SEGMENT { point: v(x, y), size: D2D_SIZE_F { width: r, height: r }, rotationAngle: 0.0, sweepDirection: if cw { D2D1_SWEEP_DIRECTION_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE }, arcSize: D2D1_ARC_SIZE_SMALL })
         };
+        if t > 0.0 { return self.shape(|s| unsafe {
+            s.BeginFigure(v(x + t, 0.0), D2D1_FIGURE_BEGIN_FILLED); arc(s, x, t, t, false); s.AddLine(v(x, h - r)); arc(s, x + r, h, r, false); s.AddLine(v(x + w - r, h)); arc(s, x + w, h - r, r, false);
+            s.AddLine(v(x + w, t)); arc(s, x + w - t, 0.0, t, false); s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        }); }
         self.shape(|s| unsafe {
             s.BeginFigure(v(x - c, -2.0), D2D1_FIGURE_BEGIN_FILLED); s.AddLine(v(x - c, 0.0)); arc(s, x, c, c, true);
             s.AddLine(v(x, h - r)); arc(s, x + r, h, r, false); s.AddLine(v(x + w - r, h)); arc(s, x + w, h - r, r, false);
@@ -375,6 +381,8 @@ impl Painter {
         let k = (w / p.w).max(h / p.h); let (sw, sh) = (p.w * k, p.h * k);
         if let Some(b) = self.brush_of(p, mat(k, 0.0, 0.0, k, x - (sw - w) * 0.5, y - (sh - h) * at), k * self.scale > 1.6) { unsafe { self.rt.FillRoundedRectangle(&rr(x, y, w, h, r), &b) } }
     }
+    /// The same, always smooth, for photographs.
+    pub fn cover_smooth(&mut self, p: &Pic, x: f32, y: f32, w: f32, h: f32, r: f32) { let k = (w / p.w).max(h / p.h); if let Some(b) = self.brush_of(p, mat(k, 0.0, 0.0, k, x - (p.w * k - w) * 0.5, y - (p.h * k - h) * 0.5), false) { unsafe { self.rt.FillRoundedRectangle(&rr(x, y, w, h, r), &b) } } }
     /// A picture inside a circle, centred on the origin. Rotate the canvas to spin it.
     pub fn disc(&mut self, p: &Pic, r: f32) {
         let k = r * 2.0 / p.w.min(p.h);

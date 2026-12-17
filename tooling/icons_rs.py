@@ -8,7 +8,8 @@ NAMES = """music-notes-fill tote-fill timer-fill robot-fill squares-four-fill mi
 waves-bold check-bold x-bold minus-bold plus-bold magnifying-glass-bold link-bold code-bold file-fill file-pdf-fill folder-fill image-fill text-t-bold palette-fill push-pin-fill trash-fill copy-fill tray-arrow-down-fill coffee-fill moon-fill sun-fill
 cloud-fog-fill cloud-rain-fill cloud-fill cloud-snow-fill lightning-fill vinyl-record-fill paw-print-fill gauge-fill bell-fill terminal-window-fill arrow-counter-clockwise-bold battery-high-fill battery-charging-fill hourglass-fill arrow-up-right-bold
 arrows-left-right-bold folder-open-fill lock-fill power-fill caret-right-bold caret-left-bold caret-down-bold caret-up-bold dots-three-bold stop-fill clipboard-text-fill warning-fill info-fill paper-plane-tilt-fill export-fill
-spotify-logo-fill apple-podcasts-logo-fill discord-logo-fill game-controller-fill globe-bold heart-fill""".split()
+spotify-logo-fill apple-podcasts-logo-fill discord-logo-fill game-controller-fill globe-bold heart-fill
+camera-fill selection-plus-bold monitor-fill bell-slash-fill aperture-fill images-fill""".split()
 items = [("ph", n) for n in NAMES] + [("simple-icons", n) for n in ("claude", "openai", "googlegemini", "youtubemusic")] + [("material-symbols", n) for n in ("forward-30-rounded", "replay-10-rounded")]
 rows = []
 for pre, n in items:

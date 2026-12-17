@@ -90,14 +90,19 @@ pub fn set_loudness(v: f32) { if hands_off() { return; } unsafe { if let Some(e)
 
 pub fn chime() { thread_local!(static WAV: &'static [u8] = Box::leak(kelp_core::sound::chime().into_boxed_slice())); WAV.with(|w| unsafe { let _ = PlaySoundW(PCWSTR(w.as_ptr() as _), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }) }
 
+/// Where the pointer is. A hidden desktop has none, so tests pin its place to the island's window.
+pub fn pointer() -> (i32, i32) { if hands_off() { if let Some(h) = kelp_ui::host::hwnd(crate::app::ISLAND) { let p = unsafe { GetPropW(h, w!("pointer")) }.0 as usize; return ((p & 0xFFFF) as i32, (p >> 16) as i32); } } kelp_ui::host::pointer() }
+/// Types Ctrl+V into the window in front.
+pub fn press_paste() { use windows::Win32::UI::Input::KeyboardAndMouse::*; if hands_off() { return; } let k = |v: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(v), dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } } }; unsafe { SendInput(&[k(0x11, false), k(0x56, false), k(0x56, true), k(0x11, true)], size_of::<INPUT>() as i32); } }
+
 // ---------------------------------------------------------------- other windows
-/// True while a game, video or presentation fills the main screen.
-pub fn full_screen(ours: HWND) -> bool {
+/// True while a game, video or presentation fills this screen.
+pub fn full_screen(ours: HWND, s: RECT) -> bool {
     unsafe {
         if SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE) { return true; }
         let f = GetForegroundWindow(); if f.is_invalid() || f == ours || f == GetShellWindow() { return false; }
         let mut c = [0u16; 64]; let n = GetClassNameW(f, &mut c); if matches!(String::from_utf16_lossy(&c[..n as usize]).as_str(), "WorkerW" | "Progman" | "Windows.UI.Core.CoreWindow" | "XamlExplorerHostIslandWindow" | "Shell_TrayWnd") { return false; }
-        let mut r = RECT::default(); let _ = GetWindowRect(f, &mut r); let s = kelp_ui::host::screen().0; let maximised = GetWindowLongW(f, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+        let mut r = RECT::default(); let _ = GetWindowRect(f, &mut r); let maximised = GetWindowLongW(f, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
         r.left <= s.left && r.top <= s.top && r.right >= s.right && r.bottom >= s.bottom && !maximised
     }
 }
@@ -115,15 +120,33 @@ unsafe fn window_of(pid: u32) -> Option<HWND> {
 }
 /// The name of the program a window belongs to, such as `KeePass.exe`.
 pub fn program_of(h: HWND) -> Option<String> { let mut pid = 0; unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); } program(pid) }
-pub fn program(pid: u32) -> Option<String> { unsafe { let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let mut b = [0u16; 512]; let mut n = 512; let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(p); r.ok()?; Path::new(&String::from_utf16_lossy(&b[..n as usize])).file_name().map(|f| f.to_string_lossy().into_owned()) } }
+pub fn program(pid: u32) -> Option<String> { Path::new(&path_of_program(pid)?).file_name().map(|f| f.to_string_lossy().into_owned()) }
+fn path_of_program(pid: u32) -> Option<String> { unsafe { let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let mut b = [0u16; 512]; let mut n = 512; let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(p); r.ok()?; Some(String::from_utf16_lossy(&b[..n as usize])) } }
 
-/// Brings a music player forward, by the name Windows knows it under.
-pub fn show_player(app: &str) -> bool {
+/// The window of a music player, by the name Windows knows it under.
+fn player_window(app: &str) -> Option<HWND> {
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL { let s = &mut *(l.0 as *mut (String, Option<HWND>)); if IsWindowVisible(h).as_bool() && GetWindowTextLengthW(h) > 0 && GetWindow(h, GW_OWNER).is_err() && program_of(h).is_some_and(|p| p.to_lowercase().trim_end_matches(".exe") == s.0) { s.1 = Some(h); return false.into(); } true.into() }
     let low = app.to_lowercase(); let stem = if low.contains("308046b0af4a39cb") { "firefox".into() } else { low.rsplit(['!', '\\', '/']).next().unwrap_or(&low).trim_end_matches(".exe").split('.').next().unwrap_or("").to_string() };
-    let mut s = (stem, None); unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut s as *mut _ as isize)); if let Some(h) = s.1 { if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); } return SetForegroundWindow(h).as_bool(); } }
+    let mut s = (stem, None); unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut s as *mut _ as isize)); } s.1
+}
+/// Brings a music player forward.
+pub fn show_player(app: &str) -> bool {
+    unsafe { if let Some(h) = player_window(app) { if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); } return SetForegroundWindow(h).as_bool(); } }
     // Not on screen: it may be hidden in the tray. Starting it again brings it back.
     if app.contains('!') || !app.contains(['\\', '/']) { launch(&format!("shell:AppsFolder\\{app}")); } false
+}
+/// Where photos and screenshots go.
+pub fn pictures() -> PathBuf { if hands_off() { return home().join("pictures"); } unsafe { SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None).ok().and_then(|p| { let s = p.to_string().ok(); CoTaskMemFree(Some(p.0 as _)); s }) }.map(PathBuf::from).unwrap_or_else(home).join("Kelp") }
+/// The icon Windows shows for a program, found by the name its music goes under or else by its running window.
+pub fn logo(app: &str, size: i32) -> Option<kelp_ui::Pixels> {
+    unsafe {
+        let of = |p: &str| -> Option<kelp_ui::Pixels> {
+            let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(p), None).ok()?; use windows::Win32::Graphics::Gdi::*; let b = f.GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?; let mut m = BITMAP::default(); GetObjectW(b.into(), size_of::<BITMAP>() as i32, Some(&mut m as *mut _ as _)); let (w, h) = (m.bmWidth, m.bmHeight.abs());
+            let mut px = kelp_ui::Pixels::new(w.max(1) as u32, h.max(1) as u32); let mut bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() }; let dc = GetDC(None); let n = GetDIBits(dc, b, 0, h as u32, Some(px.data.as_mut_ptr() as _), &mut bi, DIB_RGB_COLORS); ReleaseDC(None, dc); let _ = DeleteObject(b.into());
+            if n == 0 || px.data.chunks_exact(4).all(|p| p[3] == 0) { return None; } for p in px.data.chunks_exact_mut(4) { let a = p[3]; for c in &mut p[..3] { *c = (*c).min(a); } } Some(px)
+        };
+        of(&format!("shell:AppsFolder\\{app}")).or_else(|| { let h = player_window(app)?; let mut pid = 0; GetWindowThreadProcessId(h, Some(&mut pid)); of(&path_of_program(pid)?) })
+    }
 }
 pub fn launch(what: &str) { if hands_off() { return; } let w = HSTRING::from(what); unsafe { ShellExecuteW(None, w!("open"), &w, None, None, SW_SHOWNORMAL); } }
 pub fn reveal(f: &str) { if hands_off() { return; } unsafe { let p = ILCreateFromPathW(&HSTRING::from(f)); if !p.is_null() { let _ = SHOpenFolderAndSelectItems(p, None, 0); ILFree(Some(p)); } } }

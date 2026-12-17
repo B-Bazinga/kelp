@@ -5,6 +5,9 @@ use windows::Win32::{Foundation::{CloseHandle, HWND}, System::{Console::GetConso
 const HELP: &str = "kelp - talks to the Kelp island
 
   kelp open               open the island
+  kelp pouch              open the Pouch, ready to pick from
+  kelp snip               take a screenshot of a part of the screen
+  kelp screenshot         take one of the whole screen
   kelp timer 25m tea      start a timer (also 1h30, 90s, at 17:30)
   kelp settings           open settings
   kelp quit               close Kelp
@@ -14,7 +17,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("hook") => hook(a.get(1).map_or("other", String::as_str)),
-        Some("open" | "settings" | "quit" | "timer" | "ping") => {
+        Some("open" | "pouch" | "snip" | "screenshot" | "camera" | "settings" | "quit" | "timer" | "ping") => {
             let Some(mut l) = kelp_link::call() else { eprintln!("Kelp is not running."); std::process::exit(1) };
             l.send(&serde_json::json!({ "command": a.join(" ") }).to_string()); match l.read().as_deref() { Some("ok") => {} Some(e) => { eprintln!("{e}"); std::process::exit(1) } None => std::process::exit(1) }
         }

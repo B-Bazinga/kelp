@@ -1,7 +1,7 @@
 //! The island: its sizes, how it moves between them, and what each one shows.
-use crate::{app::Kelp, media::{Art, Do}, panels, sys};
+use crate::{app::{Anchor, Kelp}, media::{Art, Do}, panels, sys};
 use kelp_core::{activity::Activity, clock, settings::Motion, spring::{clamp01, Feel, Spring, DRIFT, SETTLE, SURFACE}, timers::Kind};
-use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{self, Forest, Record}, sprites::{self, Sheet}, theme::*, ui::{id, Role, STRONG}, Font, Key, Style, Ui};
+use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{self, Forest, Record}, sprites::{self, Sheet}, theme::*, ui::{id, Cursor, Role, STRONG}, Font, Key, Style, Ui};
 use std::{collections::HashMap, sync::Arc};
 
 /// The drawing area, and the line everything is centred on.
@@ -13,6 +13,15 @@ pub const TAB_POUCH: usize = 1;
 pub const TAB_TIME: usize = 2;
 pub const TAB_AGENTS: usize = 3;
 pub const TAB_HOME: usize = 4;
+pub const TAB_SHOT: usize = 5;
+pub const TAB_NOTES: usize = 6;
+pub const TABS: usize = 7;
+/// The tabs from left to right. Notifications sit on the other side, behind the bell.
+pub const ORDER: [usize; TABS] = [0, TAB_POUCH, TAB_SHOT, TAB_TIME, TAB_AGENTS, TAB_HOME, TAB_NOTES];
+pub fn seat(tab: usize) -> usize { ORDER.iter().position(|t| *t == tab).unwrap_or(0) }
+/// Follows the hand closely while the island is carried.
+const HAND: Feel = Feel { k: 1400.0, z: 1.0 };
+const DETAIL: Style = Style::new(Font::Text, 12.0);
 pub const TIME: Style = Style::new(Font::Time, 12.0);
 
 const REST: usize = 0; const MUSIC: usize = 1; const TIMER: usize = 2; const WAIT: usize = 3; const WORK: usize = 4; const NOTE: usize = 5; const DROP: usize = 6; const OPEN: usize = 7;
@@ -27,7 +36,8 @@ pub struct Isle {
     pub open: bool, pub by_hover: bool, pub by_key: bool, pub tab: usize, pub opened_at: f64, pub asked_at: f64, pub answered: Option<(bool, f64)>, pub caught: f64, pub open_after_catch: bool, cheer: f64,
     view: usize, fade: [f32; 8], w: Spring, h: Spring, r: Spring, pub openk: Spring, sat: Spring, hover_at: Option<f64>, away_at: Option<f64>,
     pub viz: usize, vz: [Spring; 3], pub rec: Record, /** The sleeve: its middle, width, height and corner. It travels between pill and panel. */ dx: Spring, dy: Spring, ds: Spring, dh: Spring, dr: Spring, forest: Forest, song: String, swap: Option<f64>, pub dir: f32, cover: Option<Arc<Art>>, old: Option<Arc<Art>>, mixed: f32, song_at: f64, pub accent: Colour, tint: Colour, acts: HashMap<&'static str, Act>, pub mixer: bool, pub voice_at: usize, pub loud: Option<f32>, pub scrub: Option<(i64, f64)>, pub grab: Option<f32>, pub line: Spring,
-    tabs: [f32; 5], tabx: [Spring; 5], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
+    /** Where the middle and the top are, in screen pixels. */ mx: Spring, my: Spring, /** 0 while it hangs from the edge, 1 once it floats. */ free: Spring, /** Where it was taken hold of. */ pub carry: Option<(f32, f32)>, carried: bool, pub leaving: Option<f64>, pub pick: Option<usize>, pub to_find: bool, pub note_at: usize, pub flash: f64, pub seen: u64, detail: String,
+    tabs: [f32; TABS], tabx: [Spring; TABS], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
     words: [String; 8], clocks: String,
     pub filter: usize, pub find: String, pub scroll: Spring, pub copied: Option<(u64, f64)>, pub said: Option<(String, f64)>, pub typing: String, pub typo: bool, pub todo: String, pub todo_at: usize,
     pub agent: Option<String>, pub new_agent: bool, pub which: usize, pub folder: String, pub task: String, pub trouble: String, pub reply: String, /** The process each agent runs in. */ pub owners: HashMap<String, u32>, pub windows: HashMap<String, (isize, Vec<u32>)>, pub read_at: Spring, pub list_at: usize, pub muted: Option<bool>,
@@ -37,11 +47,14 @@ impl Isle {
         let s = |x, f| Spring::new(x, f); let viz = viz as usize; let mut vz = [s(0.0, SETTLE); 3]; vz[viz].jump(1.0); let mut fade = [0.0; 8]; fade[REST] = 1.0;
         Isle { open: false, by_hover: false, by_key: false, tab: TAB_HOME, opened_at: -9.0, asked_at: -9.0, answered: None, caught: -9.0, open_after_catch: false, cheer: -9.0, view: REST, fade, w: s(60.0, SURFACE), h: s(0.0, SURFACE), r: s(15.0, SURFACE), openk: s(0.0, SETTLE), sat: s(0.0, SETTLE), hover_at: None, away_at: None,
             viz, vz, rec: Record::default(), dx: s(-74.0, SURFACE), dy: s(19.0, SURFACE), ds: s(0.0, SURFACE), dh: s(0.0, SURFACE), dr: s(8.0, SURFACE), forest: Forest::default(), song: String::new(), swap: None, dir: 1.0, cover: None, old: None, mixed: 1.0, song_at: -9.0, accent: GOLD, tint: MINT, acts: HashMap::new(), mixer: false, voice_at: 0, loud: None, scrub: None, grab: None, line: s(0.0, SURFACE),
-            tabs: [0.0; 5], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); 5], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
+            mx: s(0.0, SURFACE), my: s(0.0, SURFACE), free: s(0.0, SETTLE), carry: None, carried: false, leaving: None, pick: None, to_find: false, note_at: 0, flash: -9.0, seen: 0, detail: String::new(),
+            tabs: [0.0; TABS], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); TABS], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
             filter: 0, find: String::new(), scroll: s(0.0, SETTLE), copied: None, said: None, typing: String::new(), typo: false, todo: String::new(), todo_at: 0, agent: None, new_agent: false, which: 0, folder: std::env::var("KELP_TEST_FOLDER").unwrap_or_default(), task: String::new(), trouble: String::new(), reply: String::new(), owners: HashMap::new(), windows: HashMap::new(), read_at: s(0.0, SETTLE), list_at: 0, muted: None }
     }
-    pub fn show(&mut self, tab: usize, t: f64) { if !self.open { self.open = true; self.opened_at = t; self.tabs = [0.0; 5]; self.tabs[tab] = 1.0; for x in &mut self.tabx { x.jump(0.0); } self.tab = tab; self.by_key = false; self.agent = None; self.new_agent = false; self.mixer = false; self.read_at.jump(0.0); } else { self.turn(tab); } }
-    pub fn turn(&mut self, tab: usize) { if tab == self.tab { return; } let d = if tab > self.tab { 1.0 } else { -1.0 }; self.tabx[self.tab].aim(-18.0 * d); self.tabx[tab].jump(26.0 * d).aim(0.0); self.tab = tab; self.answered = None; }
+    pub fn show(&mut self, tab: usize, t: f64) { if !self.open { self.open = true; self.opened_at = t; self.tabs = [0.0; TABS]; self.tabs[tab] = 1.0; for x in &mut self.tabx { x.jump(0.0); } self.tab = tab; self.by_key = false; self.agent = None; self.new_agent = false; self.mixer = false; self.read_at.jump(0.0); } else { self.turn(tab); } }
+    /// Puts it somewhere at once.
+    pub fn settle(&mut self, a: Anchor) { self.mx.jump(a.mid); self.my.jump(a.top); self.free.jump(a.free as u8 as f32); }
+    pub fn turn(&mut self, tab: usize) { if tab == self.tab { return; } self.leaving = None; if tab != TAB_POUCH { self.pick = None; } let d = if seat(tab) > seat(self.tab) { 1.0 } else { -1.0 }; self.tabx[self.tab].aim(-18.0 * d); self.tabx[tab].jump(26.0 * d).aim(0.0); self.tab = tab; self.answered = None; }
     pub fn splash(&mut self, x: f32, f: f32) { for i in -5i32..=5 { let k = (x / 8.0).round() as i32 + i; if (0..86).contains(&k) { self.seav[k as usize] += f * (1.0 - i.abs() as f32 / 6.0); } } }
     fn rnd(&mut self) -> f32 { self.seed = self.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345); ((self.seed >> 8) & 0xFFFF) as f32 / 65_536.0 }
     pub fn bubbles(&mut self, x: f32, n: usize) { for _ in 0..n { let b = Bubble { x: x + (self.rnd() - 0.5) * 110.0, y: 220.0 + self.rnd() * 24.0, r: 1.5 + self.rnd() * 4.0, v: 45.0 + self.rnd() * 80.0, p: self.rnd() * 6.0 }; self.bub.push(b); } }
@@ -55,7 +68,7 @@ impl Isle {
 
 impl Kelp {
     pub fn island(&mut self, ui: &mut Ui) -> (f32, f32, f32, f32) {
-        let (t, dt) = (ui.t, ui.dt); if self.isle.open_after_catch && t >= self.isle.caught { self.isle.open_after_catch = false; self.isle.filter = 0; self.isle.find.clear(); self.isle.scroll.jump(0.0); self.open(TAB_POUCH, t); }
+        let (t, dt) = (ui.t, ui.dt); self.next_notice(t); self.carry(ui); if self.isle.open_after_catch && t >= self.isle.caught { self.isle.open_after_catch = false; self.isle.filter = 0; self.isle.find.clear(); self.isle.scroll.jump(0.0); self.open(TAB_POUCH, t); }
         let (act, second) = self.activity(t); let view = if self.isle.open { OPEN } else { match act { Activity::TimerDone | Activity::Notice => NOTE, Activity::AgentWaiting => WAIT, Activity::Drop => DROP, Activity::Timer => TIMER, Activity::Music => MUSIC, Activity::AgentWorking => WORK, Activity::Rest => REST } };
         let (w, h, r) = self.size(ui, view); let still = ui.still; let full = self.motion == Motion::Full; let s = &mut self.isle;
         if view != s.view || w != s.w.to || h != s.h.to { let f = if w >= s.w.to { SURFACE } else { SETTLE }; s.w.aim_with(w, f); s.h.aim_with(h, f); s.r.aim_with(r, f); s.openk.aim_with((view == OPEN) as u8 as f32, if view == OPEN { SURFACE } else { SETTLE }); s.view = view; }
@@ -68,18 +81,19 @@ impl Kelp {
         let out = big && playing && record && !wide && s.swap.is_none() && s.ds.x > 120.0; s.rec.out.aim_with(out as u8 as f32, if out { Feel { k: 120.0, z: 0.8 } } else { SETTLE }); if !s.rec.out.still() { ui.animate(); }
         for (i, v) in s.vz.iter_mut().enumerate() { v.aim((i == s.viz) as u8 as f32); }
         let has_sat = second.is_some() && view != OPEN; s.sat.aim_with(has_sat as u8 as f32, if has_sat { SURFACE } else { SETTLE });
-        for x in [&mut s.w, &mut s.h, &mut s.r, &mut s.openk, &mut s.sat, &mut s.dx, &mut s.dy, &mut s.ds, &mut s.dh, &mut s.dr, &mut s.line, &mut s.scroll, &mut s.read_at].into_iter().chain(&mut s.vz).chain(&mut s.tabx) { if still { let to = x.to; x.jump(to); } else { x.step(dt); if !x.still() { ui.animate(); } } }
+        for x in [&mut s.w, &mut s.h, &mut s.r, &mut s.openk, &mut s.sat, &mut s.dx, &mut s.dy, &mut s.ds, &mut s.dh, &mut s.dr, &mut s.line, &mut s.scroll, &mut s.read_at, &mut s.mx, &mut s.my, &mut s.free].into_iter().chain(&mut s.vz).chain(&mut s.tabx) { if still { let to = x.to; x.jump(to); } else { x.step(dt); if !x.still() { ui.animate(); } } }
         // Old contents leave quickly, new ones wait a beat and arrive.
         let busy = s.fade.iter().enumerate().any(|(i, f)| i != view && *f > 0.35);
         for (i, f) in s.fade.iter_mut().enumerate() { let to = (i == view) as u8 as f32; if *f != to { *f = if still { to } else if i == view { if busy { *f } else { (*f + dt / 0.17).min(1.0) } } else { (*f - dt / 0.09).max(0.0) }; ui.animate(); } }
         let busy = s.tabs.iter().enumerate().any(|(i, f)| i != s.tab && *f > 0.3); for (i, f) in s.tabs.iter_mut().enumerate() { let to = (i == s.tab) as u8 as f32; if *f != to { *f = if still { to } else if i == s.tab { if busy { *f } else { (*f + dt / 0.2).min(1.0) } } else { (*f - dt / 0.11).max(0.0) }; ui.animate(); } }
 
+        if !self.demo { let k = self.anchor.k; let s = &self.isle; ui.origin = Some(((s.mx.x - CX * k).round() as i32, s.my.x.round() as i32)); if k != ui.p.scale { defer(move || kelp_ui::host::place(crate::app::ISLAND, (0, 0), k)); } }
         self.follow_song(t, dt, ui); let s = &self.isle;
         // Touching the closed island.
         let (pw, ph) = (s.w.x, s.h.x); let mut hover = false; let mut press = 0.0;
         if view != OPEN && s.fade[OPEN] < 0.5 {
-            let name = self.isle.words[view].clone(); let label = if name.is_empty() { "Open Kelp".to_string() } else { format!("Kelp: {name}") }; let hit = ui.hit(id("pill"), Role::Button, &label, CX - pw / 2.0, 0.0, pw, ph + 2.0); hover = hit.hover; press = ui.spring(id("pill"), 0, hit.down as u8 as f32, kelp_core::spring::NUDGE);
-            if hit.click { let b = if let Some(n) = &self.notice { n.tab } else { self.best_tab() }; self.open(b, t); }
+            let name = self.isle.words[view].clone(); let away = view == NOTE && ui.hit(id("dismiss"), Role::Button, "Dismiss", CX + pw / 2.0 - 40.0, 0.0, 40.0, ph).click; if away { self.dismiss(); ui.animate(); } let label = if name.is_empty() { "Open Kelp".to_string() } else { format!("Kelp: {name}") }; let hit = ui.hit(id("pill"), Role::Button, &label, CX - pw / 2.0, 0.0, pw, ph + 2.0); hover = hit.hover; if hover && view == NOTE { if let Some(n) = self.notice.as_mut().filter(|n| !n.alarm) { n.until = n.until.max(t + 1.2); } } if let Some(d) = hit.drag.filter(|d| d.0.hypot(d.1) > 5.0 && self.isle.carry.is_none()) { self.lift(ui, d); } press = ui.spring(id("pill"), 0, hit.down as u8 as f32, kelp_core::spring::NUDGE);
+            if hit.click && !away && !self.isle.carried { let b = if let Some(n) = self.notice.take() { n.tab } else { self.best_tab() }; self.open(b, t); }
             if hit.right { if let Some(h) = kelp_ui::host::hwnd(crate::app::ISLAND) { defer(move || unsafe { let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(Some(h), sys::TRAY, Default::default(), windows::Win32::Foundation::LPARAM(0x0205)); }); } }
         }
         self.hover_open(t, hover, ui); let swell = ui.spring(id("pill"), 1, (hover && view != DROP) as u8 as f32, SURFACE) * 8.0;
@@ -87,21 +101,36 @@ impl Kelp {
 
         // ---- drawing
         let see = (view == MUSIC && full) || (view == OPEN && s.tab == 0); let b = self.bands(dt, see && playing && !self.full); let heard = b.iter().any(|v| *v > 0.0);
-        if self.catch && view != OPEN { ui.p.rect(CX - 300.0, 0.0, 600.0, 84.0, Colour::hex(0).a(1.0 / 255.0)); }
+        let wide = if self.anchor.free { 150.0 } else { 300.0 }; if self.catch && view != OPEN { ui.p.rect(CX - wide, 0.0, wide * 2.0, 84.0, Colour::hex(0).a(1.0 / 255.0)); }
         let mut right = CX + pw / 2.0; if self.isle.sat.x > 0.01 { right = self.satellite(ui, second, pw, playing); }
-        let Some(shape) = ui.p.island(CX, pw, ph, pr) else { return (0.0, 0.0, 1.0, 1.0) }; ui.p.fill(&shape, SLATE); ui.p.save(); ui.p.clip_shape(&shape);
+        let Some(shape) = ui.p.island(CX, pw, ph, pr, clamp01(self.isle.free.x)) else { return (0.0, 0.0, 1.0, 1.0) }; ui.p.fill(&shape, SLATE); ui.p.save(); ui.p.clip_shape(&shape);
         if o > 0.01 { self.open_back(ui, &b, ph, o, playing); }
         for v in [REST, MUSIC, TIMER, WAIT, WORK, NOTE, DROP] { let a = self.isle.fade[v]; if a > 0.01 { ui.p.save(); ui.p.fade(a); ui.p.zoom_at(CX, 19.0, 0.96 + 0.04 * a); self.pill(ui, v, &b, playing); ui.p.restore(); } }
         self.sleeve(ui, &b, o); self.float_bubbles(ui, ph, dt);
         if o > 0.01 { let a = self.isle.fade[OPEN]; let live = ui.live; ui.live = view == OPEN && a > 0.5; ui.p.save(); ui.p.translate(CX - 340.0, 0.0); ui.p.fade(a); if a > 0.01 { panels::open(self, ui, &b); } ui.p.restore(); ui.live = live; }
-        ui.p.restore();
+        ui.p.restore(); let free = clamp01(self.isle.free.x * 2.0 - 1.0); if free > 0.0 { ui.p.save(); ui.p.fade(free); ui.p.trace(&shape, 1.5, FOG.a(0.22)); ui.p.restore(); }
+        if self.isle.carry.is_some() { ui.cursor = Cursor::Grab; }
 
         // ---- when to draw again
         if see && full && (playing || heard) { // Steady motion needs no more than about 60 frames. Openings, drags and scratches still get every one.
             if view == OPEN { ui.later(sys::beat()); } else { ui.later(1.0 / 30.0); } } if self.isle.rec.moving() && !still { ui.animate(); }
         if let Some(left) = self.let_go(t) { ui.later(left as f32 + 0.02); } if self.music_until > t { ui.later((self.music_until - t) as f32 + 0.02); } if let Some(n) = &self.notice { ui.later((n.until - t).max(0.02) as f32); } if self.isle.caught > t { ui.later((self.isle.caught - t) as f32 + 0.01); }
-        self.keys(ui);
-        if self.catch && view != OPEN { return (CX - 300.0, 0.0, 600.0, 84f32.max(ph + 1.0)); } let l = CX - pw / 2.0 - 15.0; (l, 0.0, (right + 15.0 - l).max(1.0), (if self.isle.sat.x > 0.01 { ph.max(46.0) } else { ph } + 1.0).max(1.0))
+        self.keys(ui); if self.cam.is_some() && !(self.isle.open && self.isle.tab == TAB_SHOT) { self.cam = None; }
+        if self.catch && view != OPEN { return (CX - wide, 0.0, wide * 2.0, 84f32.max(ph + 1.0)); } let l = CX - pw / 2.0 - 15.0; (l, 0.0, (right + 15.0 - l).max(1.0), (if self.isle.sat.x > 0.01 { ph.max(46.0) } else { ph } + 1.0).max(1.0))
+    }
+
+    /// Takes hold of the island, to carry it somewhere else. `gone` is how far the pointer has already moved.
+    pub fn lift(&mut self, ui: &mut Ui, gone: (f32, f32)) { let (x, y) = self.hand(); let (x, y) = (x - gone.0 * ui.p.scale, y - gone.1 * ui.p.scale); let s = &mut self.isle; s.carry = Some((x - s.mx.x, y - s.my.x)); s.carried = true; s.hover_at = None; s.by_hover = false; ui.animate(); }
+    /// Where the pointer is, in screen pixels.
+    fn hand(&self) -> (f32, f32) { let p = sys::pointer(); (p.0 as f32, p.1 as f32) }
+    /// Moves it along, hangs it up near the top edge, and remembers the place when it is let go.
+    fn carry(&mut self, ui: &mut Ui) {
+        if ui.i.pressed { self.isle.carried = false; }
+        if let Some(g) = self.isle.carry {
+            let (x, y) = self.hand(); let (s, k) = kelp_ui::host::screen_at(x as i32, y as i32); self.anchor = Anchor::carried(x - g.0, y - g.1, s, k); ui.animate();
+            if !ui.i.down { self.isle.carry = None; let a = self.anchor; let main = kelp_ui::host::screen().0; if a.centred() && a.s == main { self.set.spot = None; self.set.place = kelp_core::settings::Place::Centre; } else { self.set.spot = Some((a.mid as i32, a.top as i32)); } self.changed(); }
+        }
+        let (a, s) = (self.anchor, &mut self.isle); let (x, y) = if s.open { a.open() } else { (a.mid, a.top) }; let f = if s.carry.is_some() { HAND } else { SURFACE }; if s.mx.to != x { s.mx.aim_with(x, f); } if s.my.to != y { s.my.aim_with(y, f); } let free = a.free as u8 as f32; if s.free.to != free { s.free.aim_with(free, SETTLE); }
     }
 
     fn size(&mut self, ui: &mut Ui, v: usize) -> (f32, f32, f32) {
@@ -113,7 +142,7 @@ impl Kelp {
             TIMER => { if let Some(x) = self.timers.main(now) { s.words[TIMER] = x.name.clone(); s.clocks = clock(x.value(now) + if x.kind == Kind::Stopwatch { 0 } else { 999 }); } let c = ui.p.width(&s.clocks, TIME); (fit(ui, &s.words[TIMER], 94.0 + c, 160.0), 38.0, 19.0) }
             WAIT => { if let Some(a) = self.agents.waiting() { s.words[WAIT] = format!("{} needs an answer", a.agent.short()); } (fit(ui, &s.words[WAIT], 99.0, 200.0), 38.0, 19.0) }
             WORK => { if let Some(a) = self.agents.working() { s.words[WORK] = a.agent.short().into(); s.clocks = clock(now - a.since); } let c = ui.p.width(&s.clocks, TIME); (fit(ui, &s.words[WORK], 94.0 + c, 160.0), 38.0, 19.0) }
-            _ => { if let Some(n) = &self.notice { s.words[NOTE] = n.text.clone(); } (fit(ui, &s.words[NOTE], 106.0, 160.0), 38.0, 19.0) }
+            _ => { if let Some(n) = &self.notice { s.words[NOTE] = n.text.clone(); s.detail = n.detail.clone(); } let w = fit(ui, &s.words[NOTE], 106.0, 160.0); if s.detail.is_empty() { (w, 38.0, 19.0) } else { let d = ui.p.width(&s.detail, DETAIL); (((d + 106.0).clamp(w, 360.0) / 2.0).ceil() * 2.0, 54.0, 22.0) } }
         }
     }
 
@@ -145,9 +174,14 @@ impl Kelp {
                 if !watch { ui.p.rect(CX - self.isle.w.x / 2.0, 35.5, self.isle.w.x * level, 3.0, GOLD); } self.face(ui, l + 10.0, "pill", Some(&sprites::WAVE), &sprites::IDLE, 8, false, &icons::TIMER, GOLD, 38.0); ui.p.text(l + 62.0, 18.5, &words, STRONG.max(w - 110.0), FOAM); let clocks = self.isle.clocks.clone(); ui.p.text(r - 16.0, 18.5, &clocks, TIME.right(), if on { FOAM } else { MIST });
                 if on { ui.later(if watch { 1.0 - (v % 1000) as f32 / 1000.0 } else { (v % 1000) as f32 / 1000.0 } + 0.01); }
             }
-            WAIT => { self.face(ui, l + 10.0, "ask", Some(&sprites::WAVE), &sprites::IDLE, 1, true, &icons::ROBOT, FOAM, 38.0); ui.p.text(l + 62.0, 19.0, &words, STRONG.max(w - 90.0), FOAM); let pulse = if self.motion == Motion::Full { ui.later(1.0 / 30.0); ((t * 3.2).sin() * 0.5 + 0.5) as f32 } else { 0.0 }; ui.p.dot(r - 20.0, 19.0, 4.5 + pulse * 4.0, GARIBALDI.a(0.25 * pulse)); ui.p.dot(r - 20.0, 19.0, 4.5, GARIBALDI); }
-            WORK => { self.face(ui, l + 10.0, "pill", None, &sprites::WORK, 0, false, &icons::ROBOT, MIST, 38.0); ui.p.text(l + 62.0, 19.0, &words, STRONG.max(w - 110.0), FOAM); let clocks = self.isle.clocks.clone(); ui.p.text(r - 16.0, 19.0, &clocks, TIME.right(), MIST); ui.later(1.0); }
-            NOTE => { let (pose, good) = self.notice.as_ref().map_or((Pose::Wave, true), |n| (n.pose, n.good)); let glad = pose != Pose::Idle; self.face(ui, l + 10.0, "note", glad.then_some(&sprites::WAVE), if glad { &sprites::GROOVE } else { &sprites::IDLE }, 0, pose == Pose::Celebrate, if good { &icons::BELL } else { &icons::WARNING }, GOLD, 38.0); ui.p.text(l + 62.0, 19.0, &words, STRONG.max(w - 102.0), FOAM); if good { ui.p.icon(&icons::CHECK, r - 22.0, 19.0, 16.0, MINT); } else { ui.p.icon(&icons::WARNING, r - 22.0, 19.0, 16.0, CORAL); } }
+            WAIT => { self.face(ui, l + 10.0, "ask", Some(&sprites::WAVE), &sprites::IDLE, 1, true, self.agents.waiting().map_or(&icons::TERMINAL_WINDOW, |a| panels::brand(a.agent)), FOAM, 38.0); ui.p.text(l + 62.0, 19.0, &words, STRONG.max(w - 90.0), FOAM); let pulse = if self.motion == Motion::Full { ui.later(1.0 / 30.0); ((t * 3.2).sin() * 0.5 + 0.5) as f32 } else { 0.0 }; ui.p.dot(r - 20.0, 19.0, 4.5 + pulse * 4.0, GARIBALDI.a(0.25 * pulse)); ui.p.dot(r - 20.0, 19.0, 4.5, GARIBALDI); }
+            WORK => { self.face(ui, l + 10.0, "pill", None, &sprites::WORK, 0, false, self.agents.working().map_or(&icons::TERMINAL_WINDOW, |a| panels::brand(a.agent)), MIST, 38.0); ui.p.text(l + 62.0, 19.0, &words, STRONG.max(w - 110.0), FOAM); let clocks = self.isle.clocks.clone(); ui.p.text(r - 16.0, 19.0, &clocks, TIME.right(), MIST); ui.later(1.0); }
+            NOTE => {
+                let (pose, good, icon) = self.notice.as_ref().map_or((Pose::Wave, true, &icons::BELL), |n| (n.pose, n.good, n.icon)); let detail = self.isle.detail.clone(); let (tall, mid) = if detail.is_empty() { (38.0, 19.0) } else { (54.0, 27.0) }; let glad = pose != Pose::Idle; self.face(ui, l + 10.0, "note", glad.then_some(&sprites::WAVE), if glad { &sprites::GROOVE } else { &sprites::IDLE }, 0, pose == Pose::Celebrate, icon, GOLD, tall);
+                if detail.is_empty() { ui.p.text(l + 62.0, mid, &words, STRONG.max(w - 102.0), FOAM); } else { ui.p.text(l + 62.0, mid - 9.0, &words, STRONG.max(w - 102.0), FOAM); ui.p.text(l + 62.0, mid + 10.0, &detail, DETAIL.max(w - 102.0), MIST); }
+                // What it is about, or a way to put it aside while the pointer is here.
+                let o = ui.spring(id("dismiss"), 0, (self.isle.view == NOTE && ui.over(l, 0.0, w, tall)) as u8 as f32, SETTLE); ui.p.save(); ui.p.fade(1.0 - o); ui.p.icon(if self.set.pebble { icon } else if good { &icons::CHECK } else { &icons::WARNING }, r - 22.0, mid, 17.0, if good { GOLD } else { CORAL }); ui.p.restore(); ui.p.save(); ui.p.fade(o); ui.p.icon(&icons::X, r - 22.0, mid, 12.0, FOAM); ui.p.restore();
+            }
             _ => { let got = self.isle.caught > t; let say = if got { "Got it" } else { "Drop it here" }; if self.set.pebble { let (s, u, age) = if got { self.act(ui, "got", None, &sprites::WAVE, 0) } else { self.act(ui, "drop", Some(&sprites::WAVE), &sprites::IDLE, 1) }; let up = if got && age < 0.5 && !ui.still { ui.animate(); (age as f32 * 6.28).sin().max(0.0) * 9.0 } else { 0.0 }; ui.p.pebble(s, l + 80.0, 62.0 - up, 1.0, u); } else { ui.p.icon(&icons::TRAY_ARROW_DOWN, l + 80.0, 32.0, 24.0, GOLD); } ui.p.text(l + 114.0, 32.0, say, Style::new(Font::Bold, 15.0), FOAM); }
         }
     }
@@ -159,19 +193,19 @@ impl Kelp {
         match what {
             Activity::Timer => { let now = sys::now(); if let Some(t) = self.timers.main(now) { let l = t.level(now); ui.p.circle(x, 23.0, 10.0, 4.0, SLATE_3); ui.p.arc(x, 23.0, 10.0, l, 4.0, GOLD); ui.later(1.0); } }
             Activity::Music => { let a = self.isle.cover.clone().filter(|a| !a.wide()); let pic = a.and_then(|a| ui.p.pic(a.id, || Some(a.px.clone()))); self.isle.rec.draw(ui.p, pic.as_ref(), x, 23.0, 30.0); if playing && self.motion == Motion::Full { ui.later(1.0 / 30.0); } }
-            _ => { ui.p.icon(&icons::ROBOT, x, 23.0, 18.0, MIST); }
+            _ => { let i = self.agents.waiting().or(self.agents.working()).map_or(&icons::TERMINAL_WINDOW, |a| panels::brand(a.agent)); ui.p.icon(i, x, 23.0, 17.0, FOAM); }
         } ui.p.restore();
         if ui.hit(id("satellite"), Role::Button, match tab { 0 => "Open music", TAB_TIME => "Open timers", _ => "Open agents" }, x - 19.0, 4.0, 38.0, 38.0).click { self.open(tab, ui.t); } x + q
     }
 
     fn hover_open(&mut self, t: f64, hover: bool, ui: &mut Ui) {
-        let s = &mut self.isle; if hover { s.hover_at.get_or_insert(t); } else { s.hover_at = None; }
+        let s = &mut self.isle; if hover && s.carry.is_none() { s.hover_at.get_or_insert(t); } else { s.hover_at = None; }
         if self.set.open_on_hover { if let Some(h) = s.hover_at { if t - h > 0.28 { s.hover_at = None; let b = self.best_tab(); self.open(b, t); self.isle.by_hover = true; } else { ui.later(0.06); } } }
         let s = &mut self.isle; if s.open && s.by_hover { if ui.i.mouse.is_some() || ui.i.down { s.away_at = None; if ui.i.pressed { s.by_hover = false; } } else { let a = *s.away_at.get_or_insert(t); if t - a > 0.7 { self.shut(true); } else { ui.later(0.1); } } } else { s.away_at = None; }
     }
     fn keys(&mut self, ui: &mut Ui) {
         if !self.isle.open { return; } if ui.i.key(Key::Escape) { if self.isle.new_agent { self.isle.new_agent = false; } else { self.shut(true); } return; }
-        for c in ui.i.text.clone().chars() { if let Some(n) = c.to_digit(10).filter(|n| (1..=5).contains(n)) { self.isle.turn(n as usize - 1); ui.animate(); } else if c == ' ' && self.isle.tab == 0 && ui.m.focus.is_none() { self.toggle_music(); } }
+        for c in ui.i.text.clone().chars() { if let Some(n) = c.to_digit(10).filter(|n| (1..=TABS as u32).contains(n)) { self.isle.turn(ORDER[n as usize - 1]); ui.animate(); } else if c == ' ' && self.isle.tab == 0 && ui.m.focus.is_none() { self.toggle_music(); } }
     }
 
     // ---------------------------------------------------------------- the record in its sleeve
