@@ -1,0 +1,4 @@
+blank_issues_enabled: true
+contact_links:
+  - { name: Make a widget, url: "https://github.com/B-Bazinga/kelp/blob/main/widgets/FORMAT.md", about: "One JSON file. No issue needed, just send it." }
+  - { name: Report a security problem, url: "https://github.com/B-Bazinga/kelp/security/advisories/new", about: "Only the maintainers can read it." }

@@ -1,0 +1,19 @@
+name: Something is wrong
+description: Kelp does not do what it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: "What you did, what you expected, and what Kelp did instead. A picture helps." }
+    validations: { required: true }
+  - type: input
+    id: kelp
+    attributes: { label: Kelp version, placeholder: "0.1.0" }
+    validations: { required: true }
+  - type: input
+    id: windows
+    attributes: { label: Windows version and screen, placeholder: "Windows 11 24H2, two screens, 125%" }
+    validations: { required: true }
+  - type: dropdown
+    id: part
+    attributes: { label: Which part?, options: [The island, Music, Pouch, Camera, Time, Agents, Home, Widgets, Settings, Installer, Website] }
