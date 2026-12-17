@@ -14,9 +14,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-7FD6A8" alt="MIT licence"></a>
 </p>
 
+<img src="docs/images/icon.png" width="104" align="left" alt="The icon of Kelp: Pebble holding a pebble">
+
 Sea otters wrap themselves in kelp so they don't drift while they rest. **Kelp** does that for your day: a small island at the top of your screen holds your music, files, timers and coding agents, and opens when you click it. Pebble the sea otter lives there.
 
 It is written from scratch in Rust on native Windows graphics. No web view, no account, no tracking.
+
+<br clear="left">
 
 ## What it does
 
