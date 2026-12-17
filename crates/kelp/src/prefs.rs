@@ -40,6 +40,7 @@ fn diff(a: &str, b: &str) -> Vec<(bool, String)> {
     let near = |i: usize| out[i.saturating_sub(2)..(i + 3).min(out.len())].iter().any(|l| l.0 != ' '); (0..out.len()).filter(|i| near(*i)).map(|i| (out[i].0 != ' ', format!("{} {}", out[i].0, out[i].1))).collect()
 }
 fn write(c: &Change) -> Result<(), String> {
+    if sys::hands_off() { return Ok(()); }
     if text(&c.path) != c.before { return Err("That file changed a moment ago. Look at the change again.".into()); } if let Some(d) = c.path.parent() { let _ = std::fs::create_dir_all(d); }
     // Keep the file as it was, once, next to the original.
     let keep = c.path.with_extension("json.before-kelp"); if c.adding && !c.before.is_empty() && !keep.exists() { std::fs::write(&keep, &c.before).map_err(|e| e.to_string())?; }

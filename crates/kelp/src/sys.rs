@@ -44,6 +44,7 @@ pub fn text(root: HKEY, path: PCWSTR, name: PCWSTR) -> Option<String> { unsafe {
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 pub fn starts_with_windows() -> bool { text(HKEY_CURRENT_USER, RUN, w!("Kelp")).is_some() }
 pub fn start_with_windows(on: bool) {
+    if hands_off() { return; }
     unsafe {
         if on { let v = HSTRING::from(format!("\"{}\" --quiet", std::env::current_exe().unwrap_or_default().display())); let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("Kelp"), REG_SZ.0, Some(v.as_ptr() as _), (v.len() as u32 + 1) * 2); }
         else { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("Kelp")); }
@@ -76,8 +77,8 @@ impl Usage {
 fn volume(d: EDataFlow) -> Option<IAudioEndpointVolume> { unsafe { let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?; e.GetDefaultAudioEndpoint(d, eConsole).ok()?.Activate(CLSCTX_ALL, None).ok() } }
 /// None when there is no microphone.
 pub fn mic_muted() -> Option<bool> { unsafe { volume(eCapture)?.GetMute().ok().map(|b| b.as_bool()) } }
-/// Tests press every button, and must not change how this PC sounds.
-fn hands_off() -> bool { std::env::var_os("KELP_TEST_NO_MEDIA").is_some() }
+/// Tests press every button, and must not change anything on this PC.
+pub fn hands_off() -> bool { std::env::var_os("KELP_TEST_NO_MEDIA").is_some() }
 pub fn mute_mic(on: bool) -> Option<bool> { if hands_off() { return Some(on); } unsafe { volume(eCapture)?.SetMute(on, std::ptr::null()).ok()?; mic_muted() } }
 
 pub fn sound_muted() -> Option<bool> { unsafe { volume(eRender)?.GetMute().ok().map(|b| b.as_bool()) } }
@@ -124,10 +125,10 @@ pub fn show_player(app: &str) -> bool {
     // Not on screen: it may be hidden in the tray. Starting it again brings it back.
     if app.contains('!') || !app.contains(['\\', '/']) { launch(&format!("shell:AppsFolder\\{app}")); } false
 }
-pub fn launch(what: &str) { let w = HSTRING::from(what); unsafe { ShellExecuteW(None, w!("open"), &w, None, None, SW_SHOWNORMAL); } }
-pub fn reveal(f: &str) { unsafe { let p = ILCreateFromPathW(&HSTRING::from(f)); if !p.is_null() { let _ = SHOpenFolderAndSelectItems(p, None, 0); ILFree(Some(p)); } } }
-pub fn pick_folder() -> Option<String> { unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
-pub fn pick_program() -> Option<String> { unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") }]).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
+pub fn launch(what: &str) { if hands_off() { return; } let w = HSTRING::from(what); unsafe { ShellExecuteW(None, w!("open"), &w, None, None, SW_SHOWNORMAL); } }
+pub fn reveal(f: &str) { if hands_off() { return; } unsafe { let p = ILCreateFromPathW(&HSTRING::from(f)); if !p.is_null() { let _ = SHOpenFolderAndSelectItems(p, None, 0); ILFree(Some(p)); } } }
+pub fn pick_folder() -> Option<String> { if hands_off() { return None; } unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
+pub fn pick_program() -> Option<String> { if hands_off() { return None; } unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") }]).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
 unsafe fn path_of(i: &IShellItem) -> Option<String> { let p = i.GetDisplayName(SIGDN_FILESYSPATH).ok()?; let s = p.to_string().ok(); CoTaskMemFree(Some(p.0 as _)); s }
 
 // ---------------------------------------------------------------- tray
