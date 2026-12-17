@@ -6,7 +6,7 @@ use windows::Win32::{Foundation::{HWND, LPARAM, WPARAM}, UI::WindowsAndMessaging
 
 pub const POLL: u32 = WM_APP + 1;
 pub enum Event {
-    Media(Vec<Player>), Lyrics(String, Vec<Line>), Weather(Weather), City(Option<(String, f64, f64)>),
+    Media(Vec<Player>), Voices(Vec<crate::media::Voice>), Lyrics(String, Vec<Line>), Weather(Weather), City(Option<(String, f64, f64)>),
     Drag(bool), Dropped(Option<Item>),
     /// A hook spoke. The sender carries the answer back when the hook is waiting for one.
     Hook(Agent, serde_json::Value, Vec<u32>, isize, Option<Sender<Reply>>, u64), HookGone(u64),

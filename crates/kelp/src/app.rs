@@ -1,5 +1,5 @@
 //! What Kelp knows and what it does about it. Drawing lives in island.rs and prefs.rs.
-use crate::{acp::{self, Live, Said}, bus::{Bus, Event, Reply, Weather}, clip, island::{Isle, Pose, CX, H, TAB_AGENTS, TAB_HOME, TAB_POUCH, TAB_TIME, W}, media::{Do, Ear, Media, Player}, net, prefs::{self, Prefs}, sys};
+use crate::{acp::{self, Live, Said}, bus::{Bus, Event, Reply, Weather}, clip, island::{Isle, Pose, CX, H, TAB_AGENTS, TAB_HOME, TAB_POUCH, TAB_TIME, W}, media::{Do, Ear, Media, Player, Voice}, net, prefs::{self, Prefs}, sys};
 use kelp_core::{acp::Happened, activity::{choose, Activity}, agents::{self, After, Agent, Agents, State}, lyrics::Line, pouch::{Item, Pouch}, settings::{self, Motion, Place, Settings}, sound::BANDS, timers::{self, Kind, Timers, Typed}};
 use kelp_ui::{host::{self, defer, App, Name, Spec}, Ui};
 use serde::{Deserialize, Serialize};
@@ -19,7 +19,7 @@ pub struct Notice { pub text: String, pub pose: Pose, pub until: f64, pub tab: u
 pub struct Kelp {
     pub bus: Bus, rx: Receiver<Event>, pub set: Settings, pub power: sys::Power, pub motion: Motion,
     pub timers: Timers, pub pouch: Pouch, pub no_thumb: HashSet<u64>, pub agents: Agents, replies: HashMap<u64, (Sender<Reply>, f64)>, pub acps: Vec<Live>, next: u64,
-    pub media: Media, pub players: Vec<Player>, pub chosen: Option<String>, ear: Ear, pub lyrics: (String, Vec<Line>), pub music_until: f64,
+    pub media: Media, pub players: Vec<Player>, pub chosen: Option<String>, ear: Ear, pub lyrics: (String, Vec<Line>), pub music_until: f64, pub voices: Vec<Voice>, pub voices_at: f64,
     pub todos: Vec<Todo>, pub weather: Option<Weather>, weather_at: f64, pub mic: Option<bool>, pub usage: sys::Usage, pub notice: Option<Notice>, next_chime: f64,
     pub isle: Isle, pub prefs: Prefs, pub full: bool, pub drag: bool, /** Near the top with the button held: listen for a dropped file. */ pub catch: bool,
     back_to: isize, pub hold: bool, pub hotkey_ok: bool, clipboard_paused: bool, minute: u16, pouch_dirty: bool, pub demo: bool,
@@ -32,7 +32,7 @@ impl Kelp {
     pub fn new() -> Kelp {
         let (bus, rx) = Bus::new(); let set = sys::read("settings.json").map(|b| Settings::parse(&String::from_utf8_lossy(&b))).unwrap_or_default(); let mut pouch = clip::load(); if pouch.expire(sys::now(), set.clipboard_days) { clip::save(&pouch); }
         let today = sys::local().day(); let mut todos: Vec<Todo> = load("todos.json"); todos.retain(|t| !t.done || t.day == today);
-        let mut k = Kelp { media: Media::start(bus.clone()), ear: Ear::new(), bus, rx, power: sys::power(), motion: Motion::Full, timers: load("timers.json"), pouch, no_thumb: HashSet::new(), agents: Agents::default(), replies: HashMap::new(), acps: vec![], next: 0, players: vec![], chosen: None, lyrics: Default::default(), music_until: 0.0, todos, weather: None, weather_at: -1e9, mic: None, usage: Default::default(), notice: None, next_chime: 0.0,
+        let mut k = Kelp { media: Media::start(bus.clone()), ear: Ear::new(), bus, rx, power: sys::power(), motion: Motion::Full, timers: load("timers.json"), pouch, no_thumb: HashSet::new(), agents: Agents::default(), replies: HashMap::new(), acps: vec![], next: 0, players: vec![], chosen: None, lyrics: Default::default(), music_until: 0.0, voices: vec![], voices_at: -9.0, todos, weather: None, weather_at: -1e9, mic: None, usage: Default::default(), notice: None, next_chime: 0.0,
             isle: Isle::new(set.viz), prefs: Prefs::default(), full: false, drag: false, catch: false, back_to: 0, hold: false, hotkey_ok: true, clipboard_paused: false, minute: 99, pouch_dirty: false, demo: false, set };
         k.think_motion(); k
     }
@@ -76,6 +76,9 @@ impl Kelp {
     pub fn song(&self) -> String { self.player().map_or(String::new(), |p| format!("{}\n{}", p.title, p.artist)) }
     pub fn bands(&self, dt: f32, want: bool) -> [f32; BANDS] { let on = want && self.set.react_to_sound && self.motion == Motion::Full; if self.demo { let t = host::time() as f32; return std::array::from_fn(|i| { let f = i as f32; if want { ((0.36 + 0.3 * (t * 2.1 + f * 0.55).sin() * (t * 1.3 + f * 0.21).sin() + (-(t * 1.27).fract() * 4.0).exp() * 0.42 * (1.0 - f / 40.0)) * (1.0 - f / 110.0)).max(0.0) } else { 0.0 } }); } self.ear.want(on); self.ear.bands(dt) }
     pub fn toggle_music(&mut self) { if let Some(p) = self.player() { let a = p.app.clone(); self.media.send(Do::Toggle(a)); } }
+    /// Hops inside something long, such as a podcast.
+    pub fn jump(&mut self, ms: i64) { let now = sys::now(); if let Some(p) = self.player() { let (a, to) = (p.app.clone(), (p.now(now) + ms).clamp(0, p.len)); self.isle.scrub = Some((to, host::time() + 1.2)); self.media.send(Do::Seek(a, to)); } }
+    pub fn show_player(&mut self) { if self.demo { return; } if let Some(p) = self.player() { let a = p.app.clone(); self.hold = true; self.shut(false); defer(move || { sys::show_player(&a); }); } }
     fn ask_lyrics(&mut self) { if !self.set.lyrics || self.demo { return; } let Some(p) = self.player() else { return }; let k = self.song(); if self.lyrics.0 != k { let (t, a, l) = (p.title.clone(), p.artist.clone(), p.len); self.lyrics = (k.clone(), vec![]); net::lyrics(&self.bus, k, t, a, l); } }
 
     // ---------------------------------------------------------------- time
@@ -151,6 +154,7 @@ impl Kelp {
                     let (was, on) = (self.song(), self.player().is_some_and(|p| p.playing)); self.players = p; if self.chosen.as_ref().is_some_and(|c| !self.players.iter().any(|p| &p.app == c)) { self.chosen = None; }
                     if on && !self.player().is_some_and(|p| p.playing) { self.music_until = host::time() + 4.0; } if self.song() != was { self.ask_lyrics(); }
                 }
+                Event::Voices(v) => self.voices = v,
                 Event::Lyrics(k, l) => if self.lyrics.0 == k { self.lyrics.1 = l; }, Event::Weather(w) => self.weather = Some(w),
                 Event::City(c) => { self.prefs.looking = false; match c { Some((n, a, b)) => { self.set.city = n.clone(); self.prefs.city = n; self.set.city_at = Some((a, b)); self.set.weather = true; self.prefs.city_bad = false; self.changed(); self.weather_check(host::time()); } None => self.prefs.city_bad = true } }
                 Event::Drag(on) => { self.drag = on; }

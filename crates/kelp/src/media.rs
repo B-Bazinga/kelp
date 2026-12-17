@@ -1,34 +1,60 @@
 //! Music: what Windows says is playing, and the sound itself for the visualizers.
 use crate::{bus::{Bus, Event}, sys};
 use kelp_core::sound::{Meter, BANDS};
+use kelp_ui::icons::{self, Icon};
+use windows::core::Interface;
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::{channel, RecvTimeoutError, Sender}, Arc, Condvar, Mutex}, time::Duration};
 use windows::core::Result;
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status};
+use windows::Media::MediaPlaybackType;
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
 use windows::Win32::Media::{Audio::*, KernelStreaming::WAVE_FORMAT_EXTENSIBLE};
 use windows::Win32::System::Com::*;
 
 /// A cover, already made small, with the colour that stands out in it.
-pub struct Art { pub id: u64, pub px: kelp_ui::Pixels, pub accent: Option<kelp_ui::theme::Colour> }
+pub struct Art { pub id: u64, pub px: kelp_ui::Pixels, /** Its glow, for behind the panel. */ pub glow: kelp_ui::Pixels, pub accent: Option<kelp_ui::theme::Colour> }
 impl PartialEq for Art { fn eq(&self, o: &Art) -> bool { self.id == o.id } }
 impl std::fmt::Debug for Art { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { write!(f, "Art {}", self.id) } }
-fn art(b: Vec<u8>) -> Option<Arc<Art>> { let px = kelp_ui::gfx::decode(&b, 360)?; Some(Arc::new(Art { id: kelp_ui::gfx::key(&b), accent: px.accent(), px })) }
+impl Art {
+    pub fn new(id: u64, px: kelp_ui::Pixels) -> Arc<Art> { Arc::new(Art { id, accent: px.accent(), glow: px.backdrop(), px }) }
+    /// Videos have wide pictures, records square ones.
+    pub fn wide(&self) -> bool { self.px.w as f32 > self.px.h as f32 * 1.3 }
+}
+fn art(b: Vec<u8>, app: &str) -> Option<Arc<Art>> {
+    let mut px = kelp_ui::gfx::decode(&b, 400)?;
+    // Spotify hands Windows its cover on a 300 pixel card with its logo underneath. Keep the cover.
+    if app.to_lowercase().contains("spotify") && px.w == 300 && px.h == 300 { let at = |x: u32, y: u32| { let i = ((y * 300 + x) * 4) as usize; [px.data[i], px.data[i + 1], px.data[i + 2]] }; let first = at(4, 4); if (0..234).step_by(13).all(|y| [4, 16, 28, 270, 284, 296].iter().all(|x| at(*x, y).iter().zip(first).all(|(a, b)| a.abs_diff(b) < 10))) { px = px.crop(33, 0, 234, 234); } }
+    Some(Art::new(kelp_ui::gfx::key(&b), px.unbarred()))
+}
+
+/// Chrome and its relatives name an installed YouTube Music by this number.
+const YT_MUSIC: &str = "cinhimbnkkaeohfgghhklpknlkffjgod";
+const BROWSERS: [&str; 8] = ["chrome", "edge", "firefox", "308046b0af4a39cb", "brave", "opera", "vivaldi", "arc"];
+
+/// One program that can be heard, from the Windows volume mixer. `pid` 0 is everything together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Voice { pub name: String, pub pid: u32, pub pids: Vec<u32>, pub volume: f32, pub muted: bool }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Player {
     pub app: String, pub title: String, pub artist: String, pub playing: bool, pub current: bool,
     /// Position and length in ms, and when the position was true.
     pub pos: i64, pub len: i64, pub at: i64, pub rate: f64,
-    pub can_seek: bool, pub can_next: bool, pub can_prev: bool, pub art: Option<Arc<Art>>,
+    pub can_seek: bool, pub can_next: bool, pub can_prev: bool, pub video: bool, pub art: Option<Arc<Art>>,
 }
 impl Player {
     pub fn now(&self, now: i64) -> i64 { let p = if self.playing { self.pos + ((now - self.at).max(0) as f64 * self.rate) as i64 } else { self.pos }; if self.len > 0 { p.clamp(0, self.len) } else { p.max(0) } }
+    /// Talks, podcasts and films: people want to hop back a little, not skip the whole thing.
+    pub fn long(&self) -> bool { self.can_seek && self.len >= 15 * 60_000 }
+    /// Something with no end, such as a live stream.
+    pub fn live(&self) -> bool { self.len == 0 && self.video }
+    pub fn icon(&self) -> &'static Icon { let a = self.app.to_lowercase(); let has = |l: &[&str]| l.iter().any(|x| a.contains(x)); if has(&["spotify"]) { &icons::SPOTIFY_LOGO } else if has(&["youtube", YT_MUSIC]) { &icons::YOUTUBEMUSIC } else if has(&["podcast"]) { &icons::APPLE_PODCASTS_LOGO } else if has(&["discord"]) { &icons::DISCORD_LOGO } else if has(&BROWSERS) { &icons::GLOBE } else { &icons::MUSIC_NOTES } }
     /// "Spotify" from `Spotify.exe` or `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`.
-    pub fn app_name(&self) -> String { let a = self.app.rsplit('!').next().unwrap_or(&self.app); let a = a.rsplit(['\\', '/']).next().unwrap_or(a).trim_end_matches(".exe"); let a = a.split('_').next().unwrap_or(a); let a = a.rsplit('.').next().unwrap_or(a); match a { "308046B0AF4A39CB" => "Firefox".into(), "App" | "" => "Player".into(), a => { let mut c = a.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() } } }
+    pub fn app_name(&self) -> String { if self.app.to_lowercase().contains(YT_MUSIC) { return "YouTube Music".into(); } let a = self.app.rsplit('!').next().unwrap_or(&self.app); let a = a.rsplit(['\\', '/']).next().unwrap_or(a).trim_end_matches(".exe"); let a = a.split('_').next().unwrap_or(a); let a = a.rsplit('.').next().unwrap_or(a); match a { "308046B0AF4A39CB" => "Firefox".into(), "App" | "" => "Player".into(), "MSEdge" | "msedge" => "Edge".into(), a => { let mut c = a.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() } } }
 }
 
-pub enum Do { Toggle(String), Next(String), Prev(String), Seek(String, i64), Look }
+pub enum Do { Toggle(String), Next(String), Prev(String), Seek(String, i64), Look, /** Who can be heard right now. */ Voices, Volume(Vec<u32>, f32), Mute(Vec<u32>, bool) }
 #[derive(Clone)]
 pub struct Media(Sender<Do>);
 impl Media {
@@ -43,7 +69,10 @@ impl Media {
             loop {
                 if !first { match rx.recv_timeout(Duration::from_millis(if again { 700 } else { 3_600_000 })) {
                     Ok(Do::Look) => {}
-                    Ok(d) => { let (Do::Toggle(a) | Do::Next(a) | Do::Prev(a) | Do::Seek(a, _)) = &d else { continue }; if let Some((s, _)) = seen.iter().find(|(s, _)| s.SourceAppUserModelId().is_ok_and(|i| i == a.as_str())) { let r = match &d { Do::Toggle(_) => s.TryTogglePlayPauseAsync(), Do::Next(_) => s.TrySkipNextAsync(), Do::Prev(_) => s.TrySkipPreviousAsync(), Do::Seek(_, ms) => s.TryChangePlaybackPositionAsync(ms * 10_000 + s.GetTimelineProperties().and_then(|t| t.StartTime()).map_or(0, |t| t.Duration)), Do::Look => continue }; let ok = r.and_then(|r| r.get()).unwrap_or(false); if let (true, Do::Seek(_, ms), Some(c)) = (ok, &d, clocks.get_mut(a)) { c.pos = *ms; c.at = sys::now(); } } }
+                    Ok(Do::Voices) => { bus.send(Event::Voices(voices().unwrap_or_default())); continue; }
+                    Ok(Do::Volume(p, v)) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMasterVolume(v, std::ptr::null()); }); continue; }
+                    Ok(Do::Mute(p, on)) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMute(on, std::ptr::null()); }); continue; }
+                    Ok(d) => { let (Do::Toggle(a) | Do::Next(a) | Do::Prev(a) | Do::Seek(a, _)) = &d else { continue }; if let Some((s, _)) = seen.iter().find(|(s, _)| s.SourceAppUserModelId().is_ok_and(|i| i == a.as_str())) { let r = match &d { Do::Toggle(_) => s.TryTogglePlayPauseAsync(), Do::Next(_) => s.TrySkipNextAsync(), Do::Prev(_) => s.TrySkipPreviousAsync(), Do::Seek(_, ms) => s.TryChangePlaybackPositionAsync(ms * 10_000 + s.GetTimelineProperties().and_then(|t| t.StartTime()).map_or(0, |t| t.Duration)), _ => continue }; let ok = r.and_then(|r| r.get()).unwrap_or(false); if let (true, Do::Seek(_, ms), Some(c)) = (ok, &d, clocks.get_mut(a)) { c.pos = *ms; c.at = sys::now(); } } }
                     Err(RecvTimeoutError::Timeout) => {} Err(_) => return,
                 } }
                 // Players send several changes at once. Wait a moment and read them together.
@@ -59,7 +88,7 @@ impl Media {
                     let k = format!("{}\n{}", p.title, p.artist); let a = arts.entry(p.app.clone()).or_default();
                     clocks.entry(p.app.clone()).or_default().fix(&mut p, &k, told);
                     // The cover often arrives a moment after the title.
-                    if a.0 != k { *a = (k, None, 0); } if a.1.is_none() && a.2 < 4 { a.2 += 1; a.1 = thumb.and_then(|t| bytes(&t).ok()).and_then(art); again |= a.1.is_none(); }
+                    if a.0 != k { *a = (k, None, 0); } if a.1.is_none() && a.2 < 4 { a.2 += 1; a.1 = thumb.and_then(|t| bytes(&t).ok()).and_then(|b| art(b, &p.app)); again |= a.1.is_none(); }
                     p.art = a.1.clone(); Some(p) }).collect();
                 if now != last { last = now.clone(); bus.send(Event::Media(now)); }
             }
@@ -80,9 +109,21 @@ fn read(s: &Session) -> Result<(Player, Option<IRandomAccessStreamReference>, (i
     // Windows counts from 1601 in 100 ns steps.
     let at = t.LastUpdatedTime().map_or(0, |d| d.UniversalTime / 10_000 - 11_644_473_600_000); let ms = |t: Result<windows::Foundation::TimeSpan>| t.map_or(0, |t| t.Duration / 10_000); let start = ms(t.StartTime());
     Ok((Player { app: s.SourceAppUserModelId()?.to_string(), title: p.Title()?.to_string(), artist: { let a = p.Artist()?.to_string(); if a.is_empty() { p.AlbumArtist()?.to_string() } else { a } }, playing: i.PlaybackStatus()? == Status::Playing, current: false,
-        pos: ms(t.Position()) - start, len: (ms(t.EndTime()) - start).max(0), at: if at > now - 86_400_000 && at <= now { at } else { now }, rate: i.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0), can_seek: c.IsPlaybackPositionEnabled().unwrap_or(false), can_next: c.IsNextEnabled().unwrap_or(false), can_prev: c.IsPreviousEnabled().unwrap_or(false), art: None }, p.Thumbnail().ok(), (ms(t.Position()), at)))
+        pos: ms(t.Position()) - start, len: Some((ms(t.EndTime()) - start).max(0)).filter(|l| *l < 86_400_000).unwrap_or(0), at: if at > now - 86_400_000 && at <= now { at } else { now }, rate: i.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0), can_seek: c.IsPlaybackPositionEnabled().unwrap_or(false), can_next: c.IsNextEnabled().unwrap_or(false), can_prev: c.IsPreviousEnabled().unwrap_or(false), video: p.PlaybackType().and_then(|t| t.Value()).is_ok_and(|t| t == MediaPlaybackType::Video), art: None }, p.Thumbnail().ok(), (ms(t.Position()), at)))
 }
 fn bytes(r: &IRandomAccessStreamReference) -> Result<Vec<u8>> { let s = r.OpenReadAsync()?.get()?; let n = s.Size()?.min(12_000_000) as u32; let d = DataReader::CreateDataReader(&s.GetInputStreamAt(0)?)?; let got = d.LoadAsync(n)?.get()?; let mut v = vec![0; got as usize]; d.ReadBytes(&mut v)?; Ok(v) }
+
+// ---------------------------------------------------------------- the mixer
+/// Visits every program that is playing sound: process id, name, volume.
+unsafe fn each_voice(mut f: impl FnMut(u32, String, &ISimpleAudioVolume)) -> Result<()> {
+    let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?; let m: IAudioSessionManager2 = e.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?; let l = m.GetSessionEnumerator()?;
+    for i in 0..l.GetCount()? { let Ok(c) = l.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue }; if c.IsSystemSoundsSession().0 == 0 || c.GetState()? != AudioSessionStateActive { continue; } let pid = c.GetProcessId().unwrap_or(0); if pid == 0 || pid == std::process::id() { continue; } let Some(n) = sys::program(pid) else { continue }; f(pid, n, &c.cast()?); } Ok(())
+}
+unsafe fn voices() -> Result<Vec<Voice>> {
+    let mut v: Vec<Voice> = vec![]; each_voice(|pid, n, s| { let n = voice_name(&n); let (vol, muted) = (s.GetMasterVolume().unwrap_or(1.0), s.GetMute().is_ok_and(|b| b.as_bool())); match v.iter_mut().find(|x| x.name == n) { Some(x) => { x.pids.push(pid); x.muted &= muted; } None => v.push(Voice { name: n, pid, pids: vec![pid], volume: vol, muted }) } })?; v.sort_by(|a, b| a.name.cmp(&b.name)); Ok(v)
+}
+/// "Brave" from `brave.exe`.
+pub fn voice_name(exe: &str) -> String { let s = exe.trim_end_matches(".exe").trim_end_matches(".EXE"); match s.to_lowercase().as_str() { "msedge" | "msedgewebview2" => "Edge".into(), "vlc" => "VLC".into(), _ => { let mut c = s.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() } } }
 
 // ---------------------------------------------------------------- the sound
 struct Heard { meter: Meter, rate: f32, fresh: bool }
@@ -120,8 +161,14 @@ mod tests {
     use super::*;
     #[test]
     fn a_pause_does_not_move_the_song() {
-        let mut p = Player { app: "a".into(), title: "t".into(), artist: String::new(), playing: true, current: true, pos: 10_000, len: 90_000, at: sys::now() - 5_000, rate: 1.0, can_seek: true, can_next: true, can_prev: true, art: None }; let mut c = Clock::default(); c.fix(&mut p, "t", (1, 1)); assert_eq!(p.pos, 10_000);
+        let mut p = Player { app: "a".into(), title: "t".into(), artist: String::new(), playing: true, current: true, pos: 10_000, len: 90_000, at: sys::now() - 5_000, rate: 1.0, can_seek: true, can_next: true, can_prev: true, video: false, art: None }; let mut c = Clock::default(); c.fix(&mut p, "t", (1, 1)); assert_eq!(p.pos, 10_000);
         p.playing = false; c.fix(&mut p, "t", (1, 1)); assert!((14_990..15_200).contains(&p.pos)); c.at -= 60_000; p.playing = true; c.fix(&mut p, "t", (1, 1)); assert!((14_990..15_300).contains(&p.now(sys::now())), "a minute's pause must not count"); p.pos = 70_000; c.fix(&mut p, "t", (2, 2)); assert_eq!(p.pos, 70_000);
+    }
+    #[test]
+    fn names_and_icons() {
+        let p = |a: &str| Player { app: a.into(), ..Default::default() };
+        for (a, n, i) in [("Spotify.exe", "Spotify", "SPOTIFY_LOGO"), ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify", "SPOTIFY_LOGO"), ("Brave", "Brave", "GLOBE"), ("308046B0AF4A39CB", "Firefox", "GLOBE"), ("Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod", "YouTube Music", "YOUTUBEMUSIC"), ("MSEdge", "Edge", "GLOBE"), ("C:\\x\\foobar2000.exe", "Foobar2000", "MUSIC_NOTES")] { assert_eq!((p(a).app_name().as_str(), p(a).icon().name), (n, i)); }
+        assert!(Player { can_seek: true, len: 3_000_000, ..Default::default() }.long()); assert!(Player { video: true, ..Default::default() }.live());
     }
 }
 /// Talks to a real player called "Kelp test tone". Start one first, then run with `--ignored`.

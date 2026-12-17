@@ -1,13 +1,12 @@
 //! Pictures of every view with made-up data, drawn without a window. `KelpApp --shots folder 1.5`, built with `--features demo`.
-use crate::{app::{Kelp, Notice, Todo, ISLAND, SETTINGS}, bus::Weather, island::Pose, media::{Art, Player}, prefs, sys};
+use crate::{app::{Kelp, Notice, Todo, ISLAND, SETTINGS}, bus::Weather, island::Pose, media::{Art, Player, Voice}, prefs, sys};
 use kelp_core::{agents::{Agent, Ask, Choice, State}, lyrics::Line, pouch::{classify, Item, Kind as What}, settings::Motion, timers::Kind};
 use kelp_ui::{host::rehearse, theme::FOAM, Key};
-use std::sync::Arc;
 
 fn fresh() -> Kelp { let mut k = Kelp::new(); k.demo = true; k.motion = Motion::Full; k.power = sys::Power { percent: Some(82), plugged: false, saver: false }; k.mic = Some(true); k.todos = [("Send the invoice", false), ("Book train to Leeds", false), ("Water the plants", true)].map(|(t, d)| Todo { text: t.into(), done: d, day: 0 }).to_vec(); k.set.weather = true; k.set.city = "Monterey".into(); k.weather = Some(Weather { temp: 16.0, code: 45, high: 19.0, low: 12.0, night: false }); k }
 fn song(k: &mut Kelp, playing: bool) {
     let px = kelp_ui::gfx::decode(include_bytes!("../../../assets/scenes/cover_low_tide.png"), 360).unwrap(); let now = sys::now();
-    k.players = vec![Player { app: "Spotify.exe".into(), title: "Low Tide".into(), artist: "Marlow & the Kelp Beds".into(), playing, current: true, pos: 97_000, len: 214_000, at: now, rate: 1.0, can_seek: true, can_next: true, can_prev: true, art: Some(Arc::new(Art { id: 77, accent: px.accent(), px })) }];
+    k.players = vec![Player { app: "Spotify.exe".into(), title: "Low Tide".into(), artist: "Marlow & the Kelp Beds".into(), playing, current: true, pos: 97_000, len: 214_000, at: now, rate: 1.0, can_seek: true, can_next: true, can_prev: true, video: false, art: Some(Art::new(77, px)) }];
     k.lyrics = (k.song(), vec![Line { at: 80_000, text: "Out where the water goes".into() }, Line { at: 95_000, text: "Hold on to what holds you".into() }, Line { at: 120_000, text: "Let the rest drift".into() }]);
 }
 fn agents(k: &mut Kelp) {
@@ -29,6 +28,13 @@ pub fn shots(dir: &str, scale: f32) {
     // Opening, frame by frame.
     let mut k = fresh(); song(&mut k, true); for n in [4u32, 8, 14, 24] { let mut k2 = fresh(); song(&mut k2, true); go(&mut k2, ISLAND, &format!("open-{n:02}"), 60 + n, isle, &mut |i, _, k| if i == 60 { k.open(0, i as f64 / 60.0) }); }
     for (tab, name) in [(0, "now"), (1, "pouch"), (2, "time"), (3, "agents"), (4, "home")] { for viz in if tab == 0 { 0..3 } else { 0..1 } { let mut k = fresh(); song(&mut k, true); agents(&mut k); pouch(&mut k); k.timers.start(Kind::Focus, "Focus", 25 * 60_000, sys::now() - 400_000); k.timers.start(Kind::Countdown, "Tea", 4 * 60_000, sys::now() - 80_000); k.timers.start(Kind::Alarm, "Call Mara", 3_000_000, sys::now()); k.isle.viz = viz; go(&mut k, ISLAND, &if tab == 0 { format!("tab-{name}-{viz}") } else { format!("tab-{name}") }, 110, isle, &mut |i, _, k| if i == 1 { k.open(tab, 0.0) }); } }
+    // Other things that make sound.
+    let art = |b: &[u8], x, y, w, h, id| Some(Art::new(id, kelp_ui::gfx::decode(b, 700).unwrap().crop(x, y, w, h).unbarred())); let forest = include_bytes!("../../../assets/scenes/forest.png"); let cove = include_bytes!("../../../assets/scenes/cove_clear.png");
+    for name in ["video", "podcast", "two", "paused", "mixer", "voices", "bare"] {
+        let mut k = fresh(); song(&mut k, true); let mut p = k.players[0].clone(); k.lyrics = Default::default(); k.voices = [("Brave", 0.8, false), ("Discord", 0.45, false), ("Spotify", 1.0, true)].map(|(n, v, m)| Voice { name: n.into(), pid: 9, pids: vec![9], volume: v, muted: m }).to_vec(); k.isle.loud = Some(0.6);
+        match name { "video" => { p.app = "Brave".into(); p.title = "Kelp forest, live camera".into(); p.artist = "Bay Aquarium".into(); p.len = 0; p.video = true; p.art = art(forest, 100, 100, 320, 180, 5); k.players = vec![p]; } "podcast" => { p.app = "Podcasts".into(); p.title = "Why otters hold hands when they sleep at sea".into(); p.artist = "Small Wonders, episode 12".into(); p.pos = 1_290_000; p.len = 2_712_000; p.art = art(cove, 28, 50, 100, 100, 6); k.players = vec![p]; } "two" => { let mut q = p.clone(); q.app = "Brave".into(); q.playing = false; k.players.push(q); song(&mut k, true); let q = Player { app: "Brave".into(), playing: false, ..k.players[0].clone() }; k.players.push(q); } "paused" => k.players[0].playing = false, "bare" => k.players[0].art = None, "voices" => k.players.clear(), _ => {} }
+        go(&mut k, ISLAND, &format!("now-{name}"), 150, isle, &mut |i, _, k| { if i == 1 { k.open(0, 0.0); } if i == 60 && name == "mixer" { k.isle.mixer = true; } });
+    }
     for (tab, name) in [(0, "now"), (1, "pouch"), (2, "time"), (3, "agents"), (4, "home")] { let mut k = fresh(); k.set.weather = false; k.todos.clear(); k.pouch.items.clear(); go(&mut k, ISLAND, &format!("empty-{name}"), 110, isle, &mut |i, _, k| if i == 1 { k.open(tab, 0.0) }); }
     let mut k = fresh(); agents(&mut k); k.isle.agent = Some("codex:1".into()); go(&mut k, ISLAND, "agent-working", 110, isle, &mut |i, _, k| if i == 1 { k.open(3, 0.0) }); k.isle.new_agent = true; k.isle.folder = "D:\\work\\paperboat".into(); go(&mut k, ISLAND, "agent-new", 110, isle, idle);
     let mut k = fresh(); pouch(&mut k); go(&mut k, ISLAND, "pouch-hover", 130, isle, &mut |i, inp, k| { if i == 1 { k.open(1, 0.0) } if i == 60 { inp.mouse = Some((210.0, 140.0)); } });

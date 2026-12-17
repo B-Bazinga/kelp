@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
-pub enum Viz { #[default] Ring, Tide, Kelp }
+pub enum Viz { Ring, #[default] Tide, Kelp }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Motion { #[default] Full, Light, Still }
@@ -41,7 +41,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             set_up: false, pebble: true, place: Place::Centre, open_on_hover: false, hide_in_fullscreen: true, shortcut: "Alt+Shift+K".into(), sounds: true, motion: Motion::Full, motion_on_battery: Motion::Light,
-            viz: Viz::Ring, record: true, react_to_sound: true, lyrics: false, clipboard: true, clipboard_days: 30, clipboard_skip_apps: vec![], focus_minutes: 25, break_minutes: 5, weather: false, city: String::new(), city_at: None, fahrenheit: false,
+            viz: Viz::Tide, record: true, react_to_sound: true, lyrics: false, clipboard: true, clipboard_days: 30, clipboard_skip_apps: vec![], focus_minutes: 25, break_minutes: 5, weather: false, city: String::new(), city_at: None, fahrenheit: false,
         }
     }
 }
@@ -84,7 +84,7 @@ mod tests {
     fn survives_damage() {
         assert_eq!(Settings::parse("not json"), Settings::default());
         let s = Settings::parse(r#"{"viz":"disco","pebble":false,"new_thing":3}"#);
-        assert!(!s.pebble); assert_eq!(s.viz, Viz::Ring);
+        assert!(!s.pebble); assert_eq!(s.viz, Viz::Tide);
     }
     #[test]
     fn shortcuts() {

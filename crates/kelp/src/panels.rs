@@ -1,7 +1,7 @@
 //! The open island: a bar of tabs and five panels, 680 by 236.
-use crate::{acp, app::{Kelp, Todo}, clip, island::{OPEN_H, TAB_TIME}, media::Do, net, prefs, sys};
+use crate::{acp, app::{Kelp, Todo}, clip, island::{OPEN_H, TAB_TIME}, media::{Do, Voice}, net, prefs, sys};
 use kelp_core::{agents::{Agent, Session, State}, ago, clock, lyrics, pouch::{Filter, Item, Kind as What, FILTERS}, short, spring::{clamp01, NUDGE, SETTLE, SURFACE}, timers::Kind};
-use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::SPEED, sprites, theme::*, ui::{id, id_n, Cursor, Role, BODY, STRONG}, Font, Style, Ui};
+use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{SLIDE, SPEED}, sprites, theme::*, ui::{id, id_n, Cursor, Role, BODY, STRONG}, Font, Style, Ui};
 
 const SMALL: Style = Style::new(Font::Text, 12.0);
 const DIGITS: Style = Style::new(Font::Time, 10.5);
@@ -30,45 +30,73 @@ fn bar(k: &mut Kelp, ui: &mut Ui) {
 }
 
 // ---------------------------------------------------------------- now
+const L: f32 = 262.0;
+const WIDE: f32 = 252.0;
 fn now(k: &mut Kelp, ui: &mut Ui, _b: &[f32]) {
+    // The mixer is read once a second while it can be seen.
+    if (k.isle.mixer || k.players.is_empty()) && !k.demo && ui.t - k.voices_at > 1.0 { k.voices_at = ui.t; if k.isle.loud.is_none() || !ui.i.down { k.isle.loud = sys::loudness(); } k.isle.muted = sys::sound_muted(); k.media.send(Do::Voices); } if k.isle.mixer || k.players.is_empty() { ui.later(1.0); }
     let Some(p) = k.player().cloned() else {
-        if k.set.pebble { let t = k.pace(ui, &sprites::IDLE); ui.p.pebble(&sprites::IDLE, 130.0, 212.0, 2.0, t); } else { ui.p.icon(&icons::VINYL_RECORD, 130.0, 136.0, 72.0, SLATE_3); }
-        ui.p.text(236.0, 112.0, "Nothing is playing", Style::new(Font::Sign, 25.0), FOAM); ui.p.block(236.0, 130.0, "Play something in Spotify, a browser or any other player, and it turns up here as a record.", BODY.wrap(330.0, 3, 19.0), MIST); return;
+        let some = !k.voices.is_empty(); if k.set.pebble { let (s, t, _) = if some { k.act(ui, "now", None, &sprites::GROOVE, 0) } else { k.act(ui, "now", Some(&sprites::WAVE), &sprites::IDLE, 6) }; let size = ui.p.crisp(3.2); ui.p.pebble(s, 130.0, OPEN_H + 2.0, size, t); } else { ui.p.icon(&icons::VINYL_RECORD, 130.0, 136.0, 72.0, SLATE_3); }
+        if some { ui.p.text(L, 68.0, "Sound on this PC", Style::new(Font::Sign, 24.0), FOAM); mixer(k, ui, 104.0, 3); } else { ui.p.text(L, 104.0, "Nothing is playing", Style::new(Font::Sign, 25.0), FOAM); ui.p.block(L, 122.0, "Play something in Spotify, a browser or any other player and it turns up here. Games and calls get a volume slider.", BODY.wrap(330.0, 3, 19.0), MIST); } return;
     };
     let ms = sys::now(); let mut pos = p.now(ms); if let Some((at, until)) = k.isle.scrub { if ui.t < until || k.isle.grab.is_some() { pos = at; } else { k.isle.scrub = None; } ui.later(0.1); }
-    // Grab the record and it follows your hand, both ways.
-    let (cx, cy) = (118.0, 136.0); let far = ui.i.mouse.map(|m| { let c = ui.p.place(cx, cy); (m.0 - c.0, m.1 - c.1) }).filter(|d| d.0.hypot(d.1) < 70.0);
-    if k.set.record && p.can_seek && (far.is_some() || k.isle.grab.is_some()) {
-        let h = ui.hit(id("record"), Role::Button, "Record. Drag to move through the song", cx - 68.0, cy - 68.0, 136.0, 136.0); if h.hover || h.down { ui.cursor = Cursor::Grab; }
+    let soft = FOAM.mix(MIST, 0.45);
+    // The sleeve takes you to the player. The record beside it follows your hand, both ways.
+    let wide = k.isle.cover_wide(); let (sw, sh) = if wide { (214.0, 120.0) } else { (150.0, 150.0) }; let (sx, sy) = (24.0, 131.0 - sh / 2.0); let face = ui.hit(id("sleeve"), Role::Button, &format!("Open {}", p.app_name()), sx, sy, sw, sh);
+    let up = ui.spring(id("sleeve"), 0, face.hover as u8 as f32, SETTLE); if up > 0.01 { ui.p.round(sx, sy, sw, sh, 16.0, SLATE.a(0.42 * up)); ui.p.icon(&icons::ARROW_UP_RIGHT, sx + sw / 2.0, sy + sh / 2.0, 22.0 + 4.0 * up, FOAM.a(up)); } ui.outline(face, sx, sy, sw, sh, 16.0); if face.click { k.show_player(); }
+    let (cx, cy) = (99.0 + 150.0 * SLIDE, 131.0); let far = ui.i.mouse.map(|m| { let c = ui.p.place(cx, cy); (m.0 - c.0, m.1 - c.1) }).filter(|d| d.0.hypot(d.1) < 75.0);
+    if k.set.record && !wide && p.can_seek && p.len > 0 && (far.is_some() || k.isle.grab.is_some()) {
+        let h = ui.hit(id("record"), Role::Button, "Record. Drag to move through the song", 176.0, cy - 73.0, 62.0, 146.0); if h.hover || h.down { ui.cursor = Cursor::Grab; }
         let angle = ui.i.mouse.map(|m| { let c = ui.p.place(cx, cy); (m.1 - c.1).atan2(m.0 - c.0) });
         if h.down { if let Some(a) = angle { let was = k.isle.grab.unwrap_or(a); let mut d = a - was; if d > 3.1416 { d -= 6.2832; } if d < -3.1416 { d += 6.2832; } k.isle.rec.held = true; k.isle.rec.angle += d; k.isle.rec.rate.x = (d / SPEED / ui.dt.max(0.004)).clamp(-6.0, 6.0); pos = (pos + (d / SPEED * 1000.0) as i64 * if d.abs() > 0.2 { 2 } else { 1 }).clamp(0, p.len); k.isle.scrub = Some((pos, ui.t + 1.2)); k.isle.grab = Some(a); ui.animate(); } }
     }
     if !ui.i.down && k.isle.grab.take().is_some() { k.isle.rec.held = false; if let Some((at, _)) = k.isle.scrub { k.isle.scrub = Some((at, ui.t + 1.2)); k.media.send(Do::Seek(p.app.clone(), at)); } }
 
-    let many = k.players.len() > 1; ui.p.text(236.0, 66.0, &p.title, Style::new(Font::Sign, 25.0).max(if many { 214.0 } else { 248.0 }), FOAM); ui.p.text(236.0, 91.0, if p.artist.is_empty() { "Unknown artist" } else { &p.artist }, Style::new(Font::Text, 12.5).max(248.0), MIST);
-    if many && ui.icon_button(id("switch"), &icons::ARROWS_LEFT_RIGHT, "Switch to another player", 470.0, 66.0, 15.0, 30.0, MIST, false) { let i = k.players.iter().position(|q| q.app == p.app).unwrap_or(0); k.chosen = Some(k.players[(i + 1) % k.players.len()].app.clone()); }
+    let mix = k.isle.mixer; let side = ui.spring(id("mixer"), 0, mix as u8 as f32, SETTLE);
+    if side > 0.01 { let live = ui.live; ui.live = live && mix; ui.p.save(); ui.p.fade(side); ui.p.translate(0.0, (1.0 - side) * 10.0); mixer(k, ui, 66.0, 3); ui.p.restore(); ui.live = live; }
+    let show = 1.0 - side; let all = ui.live; ui.live = all && !mix; ui.p.save(); ui.p.fade(show); ui.p.translate(0.0, -side * 10.0);
+    // Where it comes from.
+    let name = p.app_name(); let many = k.players.len() > 1; ui.p.icon(p.icon(), L + 7.0, 62.0, 14.0, soft); let mut x = L + 20.0; x += ui.p.text(x, 62.0, &name, Style::new(Font::Bold, 11.5).max(110.0), soft);
+    if p.live() { ui.p.round(x + 8.0, 54.5, 32.0, 15.0, 5.0, GARIBALDI); ui.p.text(x + 24.0, 62.0, "Live", Style::new(Font::Bold, 10.0).centre(), INK); x += 40.0; }
+    if many { let i = k.players.iter().position(|q| q.app == p.app).unwrap_or(0); let next = k.players[(i + 1) % k.players.len()].clone(); let label = format!("{} too", next.app_name()); let w = ui.p.width(&label, Style::new(Font::Bold, 11.5)) + 32.0; let x = x + 10.0; let one = id("switch"); let h = ui.hit(one, Role::Button, &format!("Switch to {}", next.app_name()), x, 51.0, w, 22.0); let f = ui.spring(one, 0, h.hover as u8 as f32, SETTLE); ui.p.round(x, 51.0, w, 22.0, 8.0, FOG.a(0.12 + 0.12 * f)); ui.p.icon(next.icon(), x + 13.0, 62.0, 12.0, FOAM); ui.p.text(x + 23.0, 62.0, &label, Style::new(Font::Bold, 11.5), FOAM); ui.outline(h, x, 51.0, w, 22.0, 8.0); if h.click { k.chosen = Some(next.app); k.isle.scrub = None; } }
+    let lines = if k.lyrics.0 == k.song() { k.lyrics.1.clone() } else { vec![] }; let room = if lines.is_empty() { 330.0 } else { WIDE };
+    ui.p.text(L, 88.0, &p.title, Style::new(Font::Sign, 24.0).max(room), FOAM); ui.p.text(L, 110.0, if p.artist.is_empty() { if p.live() { "On air" } else { "Unknown artist" } } else { &p.artist }, Style::new(Font::Text, 12.5).max(room), soft);
     // Position.
     if p.len > 0 {
-        let bar = id("seek"); let h = if p.can_seek { ui.hit_as(bar, Role::Slider, "Position", &format!("{} of {}", clock(pos), clock(p.len)), None, 232.0, 110.0, 256.0, 24.0) } else { Default::default() }; let fat = ui.spring(bar, 0, (h.hover || h.down) as u8 as f32, NUDGE);
-        if h.down { let f = clamp01((h.at.0 - 4.0) / 248.0); pos = (f * p.len as f32) as i64; k.isle.scrub = Some((pos, ui.t + 1.2)); } if h.click && h.hover || (h.focus && (ui.i.key(kelp_ui::Key::Left) || ui.i.key(kelp_ui::Key::Right))) { if ui.i.key(kelp_ui::Key::Left) { pos = (pos - 5000).max(0); } if ui.i.key(kelp_ui::Key::Right) { pos = (pos + 5000).min(p.len); } k.isle.scrub = Some((pos, ui.t + 1.2)); k.media.send(Do::Seek(p.app.clone(), pos)); }
-        let t = 6.0 + fat * 2.0; let y = 122.0 - t / 2.0; let f = clamp01(pos as f32 / p.len as f32); ui.p.round(236.0, y, 248.0, t, t / 2.0, FOG.a(0.16)); ui.p.round(236.0, y, (248.0 * f).max(t), t, t / 2.0, k.isle.accent); if fat > 0.05 { ui.p.dot(236.0 + 248.0 * f, 122.0, 6.5 * fat, FOAM); } ui.outline(h, 236.0, 116.0, 248.0, 12.0, 6.0);
-        ui.p.text(236.0, 141.0, &clock(pos), DIGITS, FOG); ui.p.text(484.0, 141.0, &clock(p.len), DIGITS.right(), FOG); if p.playing { ui.later(((1000 - pos % 1000) as f32 / 1000.0).max(0.02)); }
+        let bar = id("seek"); let h = if p.can_seek { ui.hit_as(bar, Role::Slider, "Position", &format!("{} of {}", clock(pos), clock(p.len)), None, L - 4.0, 124.0, WIDE + 8.0, 22.0) } else { Default::default() }; let fat = ui.spring(bar, 0, (h.hover || h.down) as u8 as f32, NUDGE);
+        if h.down { let f = clamp01((h.at.0 - 4.0) / WIDE); pos = (f * p.len as f32) as i64; k.isle.scrub = Some((pos, ui.t + 1.2)); } if h.click && h.hover || (h.focus && (ui.i.key(kelp_ui::Key::Left) || ui.i.key(kelp_ui::Key::Right))) { if ui.i.key(kelp_ui::Key::Left) { pos = (pos - 5000).max(0); } if ui.i.key(kelp_ui::Key::Right) { pos = (pos + 5000).min(p.len); } k.isle.scrub = Some((pos, ui.t + 1.2)); k.media.send(Do::Seek(p.app.clone(), pos)); }
+        let t = 5.0 + fat * 3.0; let y = 135.0 - t / 2.0; let f = clamp01(pos as f32 / p.len as f32); ui.p.round(L, y, WIDE, t, t / 2.0, FOG.a(0.2)); ui.p.round(L, y, (WIDE * f).max(t), t, t / 2.0, FOAM); if fat > 0.05 { ui.p.dot(L + WIDE * f, 135.0, 6.5 * fat, FOAM); } ui.outline(h, L, 129.0, WIDE, 12.0, 6.0);
+        ui.p.text(L, 150.0, &clock(pos), DIGITS, soft); ui.p.text(L + WIDE, 150.0, &clock(p.len), DIGITS.right(), soft); if p.playing { ui.later(((1000 - pos % 1000) as f32 / 1000.0).max(0.02)); }
     }
-    // Controls.
-    let y = 192.0; let names = ["Ring", "Tide", "Kelp"]; if ui.icon_button(id("viz"), &icons::WAVES, &format!("Visualizer: {}. Change it", names[k.isle.viz]), 254.0, y, 18.0, 36.0, FOAM, false) { k.isle.viz = (k.isle.viz + 1) % 3; k.set.viz = [kelp_core::settings::Viz::Ring, kelp_core::settings::Viz::Tide, kelp_core::settings::Viz::Kelp][k.isle.viz]; if !k.demo { sys::write("settings.json", k.set.to_text().as_bytes()); } }
-    if ui.icon_button(id("prev"), &icons::SKIP_BACK, "Previous", 305.0, y, 21.0, 36.0, if p.can_prev { FOAM } else { MOSS }, false) { k.skip(-1.0); }
-    let play = id("play"); let h = ui.hit(play, Role::Button, if p.playing { "Pause" } else { "Play" }, 338.0, y - 22.0, 44.0, 44.0); let s = ui.spring(play, 0, if h.down { 0.86 } else if h.hover { 1.05 } else { 1.0 }, NUDGE); let f = clamp01(ui.spring(play, 1, p.playing as u8 as f32, NUDGE));
-    ui.p.save(); ui.p.zoom_at(360.0, y, s); ui.p.round(338.0, y - 22.0, 44.0, 44.0, 15.0, FOAM); ui.p.save(); ui.p.fade(f); ui.p.icon(&icons::PAUSE, 360.0, y, 21.0 * (0.4 + 0.6 * f), SLATE); ui.p.restore(); ui.p.save(); ui.p.fade(1.0 - f); ui.p.icon(&icons::PLAY, 361.0, y, 21.0 * (1.0 - 0.6 * f), SLATE); ui.p.restore(); ui.outline(h, 338.0, y - 22.0, 44.0, 44.0, 15.0); ui.p.restore(); if h.click { k.toggle_music(); if k.demo { if let Some(p) = k.players.first_mut() { p.pos = p.now(ms); p.at = ms; p.playing = !p.playing; } } }
-    if ui.icon_button(id("next"), &icons::SKIP_FORWARD, "Next", 415.0, y, 21.0, 36.0, if p.can_next { FOAM } else { MOSS }, false) { k.skip(1.0); }
-    let quiet = *k.isle.muted.get_or_insert_with(|| sys::sound_muted().unwrap_or(false)); if ui.icon_button(id("sound"), if quiet { &icons::SPEAKER_SLASH } else { &icons::SPEAKER_HIGH }, if quiet { "Sound is off. Turn it on" } else { "Sound is on. Turn it off" }, 466.0, y, 18.0, 36.0, if quiet { CORAL } else { FOAM }, false) && !k.demo { k.isle.muted = sys::mute_sound(!quiet); }
-    // Words, or the name of the player.
-    let lines = if k.lyrics.0 == k.song() { k.lyrics.1.clone() } else { vec![] };
-    if lines.is_empty() { ui.p.text(660.0, 66.0, &p.app_name(), STRONG.right().max(150.0), MIST); } else {
+    // Words.
+    if !lines.is_empty() {
         let on = lyrics::at(&lines, pos + 150); let to = on.map_or(-0.4, |i| i as f32); if (k.isle.line.to - to).abs() > 3.0 { k.isle.line.jump(to); } else if k.isle.line.to != to { k.isle.line.aim_with(to, SURFACE); ui.animate(); } let at = k.isle.line.x;
-        ui.p.save(); ui.p.clip(496.0, 50.0, 168.0, 84.0); for (i, l) in lines.iter().enumerate() { let d = i as f32 - at; if !(-1.6..=2.4).contains(&d) { continue; } let y = 72.0 + d * 40.0; let near = clamp01(1.0 - d.abs()); ui.p.save(); ui.p.fade((0.5 + near * 0.5) * clamp01((y - 44.0) / 20.0) * clamp01((146.0 - y) / 26.0)); let s = Style::new(Font::Bold, 14.0).wrap(164.0, 2, 17.0); let h = ui.p.height(&l.text, s); ui.p.block(496.0, y - h / 2.0 + 8.0, &l.text, s, MIST.mix(FOAM, near)); ui.p.restore(); } ui.p.restore();
+        ui.p.save(); ui.p.clip(534.0, 48.0, 128.0, 106.0); for (i, l) in lines.iter().enumerate() { let d = i as f32 - at; if !(-1.4..=2.2).contains(&d) { continue; } let y = 76.0 + d * 46.0; let near = clamp01(1.0 - d.abs()); ui.p.save(); ui.p.fade((0.45 + near * 0.55) * clamp01((y - 40.0) / 24.0) * clamp01((160.0 - y) / 30.0)); let s = Style::new(Font::Bold, 12.5).wrap(124.0, 3, 15.0); let h = ui.p.height(&l.text, s); ui.p.block(536.0, y - h / 2.0 + 4.0, &l.text, s, soft.mix(FOAM, near)); ui.p.restore(); } ui.p.restore();
         if let Some(n) = lines.get(on.map_or(0, |i| i + 1)).filter(|_| p.playing) { ui.later(((n.at - pos - 150).max(10) as f32 / 1000.0).min(5.0)); }
     }
-    if k.set.pebble { let s = if p.playing { &sprites::DANCE } else { &sprites::IDLE }; let t = k.pace(ui, s); ui.p.pebble(s, 602.0, OPEN_H + 2.0, 2.0, t); }
+    ui.p.restore(); ui.live = all;
+
+    // Controls.
+    let y = 187.0; let long = p.long(); let off = |on: bool| if on { FOAM } else { FOAM.mix(SLATE, 0.6) };
+    if ui.icon_button(id("prev"), if long { &icons::REPLAY_10 } else { &icons::SKIP_BACK }, if long { "Back 10 seconds" } else { "Previous" }, L + 14.0, y, if long { 25.0 } else { 20.0 }, 36.0, off(long || p.can_prev), false) { if long { k.jump(-10_000); } else { k.skip(-1.0); } }
+    let play = id("play"); let mid = L + 60.0; let h = ui.hit(play, Role::Button, if p.playing { "Pause" } else { "Play" }, mid - 22.0, y - 22.0, 44.0, 44.0); let s = ui.spring(play, 0, if h.down { 0.86 } else if h.hover { 1.06 } else { 1.0 }, NUDGE); let f = clamp01(ui.spring(play, 1, p.playing as u8 as f32, NUDGE));
+    ui.p.save(); ui.p.zoom_at(mid, y, s); ui.p.round(mid - 22.0, y - 22.0, 44.0, 44.0, 22.0, FOAM); ui.p.save(); ui.p.fade(f); ui.p.icon(&icons::PAUSE, mid, y, 20.0 * (0.4 + 0.6 * f), SLATE); ui.p.restore(); ui.p.save(); ui.p.fade(1.0 - f); ui.p.icon(&icons::PLAY, mid + 1.0, y, 20.0 * (1.0 - 0.6 * f), SLATE); ui.p.restore(); ui.outline(h, mid - 22.0, y - 22.0, 44.0, 44.0, 22.0); ui.p.restore(); if h.click { k.toggle_music(); if k.demo { if let Some(p) = k.players.first_mut() { p.pos = p.now(ms); p.at = ms; p.playing = !p.playing; } } }
+    if ui.icon_button(id("next"), if long { &icons::FORWARD_30 } else { &icons::SKIP_FORWARD }, if long { "Forward 30 seconds" } else { "Next" }, L + 106.0, y, if long { 25.0 } else { 20.0 }, 36.0, off(long || p.can_next), false) { if long { k.jump(30_000); } else { k.skip(1.0); } }
+    let names = ["Ring", "Tide", "Kelp"]; if ui.icon_button(id("viz"), &icons::WAVES, &format!("Visualizer: {}. Change it", names[k.isle.viz]), L + 204.0, y, 18.0, 36.0, FOAM, false) { k.isle.viz = (k.isle.viz + 1) % 3; k.set.viz = [kelp_core::settings::Viz::Ring, kelp_core::settings::Viz::Tide, kelp_core::settings::Viz::Kelp][k.isle.viz]; if !k.demo { sys::write("settings.json", k.set.to_text().as_bytes()); } }
+    let quiet = *k.isle.muted.get_or_insert_with(|| sys::sound_muted().unwrap_or(false)); if ui.icon_button(id("sound"), if quiet { &icons::SPEAKER_SLASH } else { &icons::SPEAKER_HIGH }, if mix { "Back to the song" } else { "Volume of every app" }, L + 240.0, y, 18.0, 36.0, if quiet { CORAL } else { FOAM }, mix) { k.isle.mixer = !mix; k.voices_at = -9.0; }
+    if k.set.pebble { let (s, t, _) = if p.playing { k.act(ui, "now", Some(&sprites::PHONES), &sprites::DANCE, 0) } else { k.act(ui, "now", None, &sprites::IDLE, 0) }; let size = ui.p.crisp(1.6); ui.p.pebble(s, 624.0, OPEN_H, size, t); }
+}
+/// One slider for everything, and one for each program that makes sound.
+fn mixer(k: &mut Kelp, ui: &mut Ui, top: f32, rows: usize) {
+    let all = Voice { name: "Everything".into(), pid: 0, pids: vec![], volume: k.isle.loud.unwrap_or(1.0), muted: k.isle.muted.unwrap_or(false) }; let list: Vec<Voice> = std::iter::once(all).chain(k.voices.iter().cloned()).collect(); let most = list.len().saturating_sub(rows); if ui.over(L, top - 20.0, 320.0, rows as f32 * 34.0) && ui.i.wheel != 0.0 { k.isle.voice_at = (k.isle.voice_at as i32 - ui.i.wheel.signum() as i32).clamp(0, most as i32) as usize; } k.isle.voice_at = k.isle.voice_at.min(most);
+    for (i, v) in list.iter().skip(k.isle.voice_at).take(rows).enumerate() {
+        let y = top + i as f32 * 34.0; let one = key(("voice", &v.name)); ui.p.text(L, y, &v.name, STRONG.max(94.0), if v.muted { MIST } else { FOAM }); let (x, w) = (L + 106.0, 172.0);
+        let h = ui.hit_as(one, Role::Slider, &format!("Volume of {}", v.name), &format!("{:.0}%", v.volume * 100.0), None, x - 4.0, y - 13.0, w + 8.0, 26.0); let fat = ui.spring(one, 0, (h.hover || h.down) as u8 as f32, NUDGE); let mut to = None; if h.down { to = Some(clamp01((h.at.0 - 4.0) / w)); } if h.focus { if ui.i.key(kelp_ui::Key::Left) { to = Some((v.volume - 0.05).max(0.0)); } if ui.i.key(kelp_ui::Key::Right) { to = Some((v.volume + 0.05).min(1.0)); } }
+        let f = to.unwrap_or(v.volume); let t = 5.0 + fat * 3.0; ui.p.round(x, y - t / 2.0, w, t, t / 2.0, FOG.a(0.2)); if f > 0.005 { ui.p.round(x, y - t / 2.0, (w * f).max(t), t, t / 2.0, if v.muted { MIST } else { FOAM }); } ui.p.dot(x + w * f, y, 5.0 + 2.0 * fat, if v.muted { MIST } else { FOAM }); ui.outline(h, x, y - 8.0, w, 16.0, 8.0);
+        if let Some(f) = to.filter(|f| (f - v.volume).abs() > 0.004) { if v.pid == 0 { k.isle.loud = Some(f); if !k.demo { sys::set_loudness(f); } } else { if let Some(x) = k.voices.iter_mut().find(|x| x.name == v.name) { x.volume = f; } k.media.send(Do::Volume(v.pids.clone(), f)); } k.voices_at = ui.t; }
+        if ui.icon_button(key(("hush", &v.name)), if v.muted { &icons::SPEAKER_SLASH } else { &icons::SPEAKER_HIGH }, &format!("{} {}", if v.muted { "Unmute" } else { "Mute" }, v.name), x + w + 24.0, y, 16.0, 28.0, if v.muted { CORAL } else { MIST }, false) { if v.pid == 0 { if !k.demo { k.isle.muted = sys::mute_sound(!v.muted); } } else { if let Some(x) = k.voices.iter_mut().find(|x| x.name == v.name) { x.muted = !v.muted; } k.media.send(Do::Mute(v.pids.clone(), !v.muted)); } k.voices_at = ui.t; }
+    }
+    if most > 0 { let h = rows as f32 * 34.0 - 14.0; let t = h * rows as f32 / list.len() as f32; ui.p.round(L + 322.0, top - 10.0 + (h - t) * k.isle.voice_at as f32 / most as f32, 3.0, t, 1.5, FOG.a(0.3)); }
 }
 
 // ---------------------------------------------------------------- pouch
@@ -87,7 +115,7 @@ fn pouch(k: &mut Kelp, ui: &mut Ui) {
     let items: Vec<Item> = k.pouch.view(FILTERS[k.isle.filter].0, &k.isle.find).into_iter().cloned().collect();
     if items.is_empty() {
         let (a, b) = if !k.isle.find.is_empty() { ("Nothing matches", "Try another word, or show all kinds.") } else if FILTERS[k.isle.filter].0 != Filter::All { ("None of these yet", "Copy or drop one and it appears here.") } else { ("An empty pouch", "Drop a file here, or copy something. Pebble keeps it safe until you need it.") };
-        if k.set.pebble { let t = k.pace(ui, &sprites::WAITING); ui.p.pebble(&sprites::WAITING, 96.0, 216.0, 2.0, t); } else { ui.p.icon(&icons::TOTE, 96.0, 160.0, 56.0, SLATE_3); } ui.p.text(176.0, 138.0, a, Style::new(Font::Sign, 22.0), FOAM); ui.p.text(176.0, 164.0, b, BODY, MIST); return;
+        if k.set.pebble { let (s, t, _) = k.act(ui, "pouch", Some(&sprites::WAVE), &sprites::IDLE, 5); let size = ui.p.crisp(3.2); ui.p.pebble(s, 96.0, OPEN_H + 2.0, size, t); } else { ui.p.icon(&icons::TOTE, 96.0, 160.0, 56.0, SLATE_3); } ui.p.text(176.0, 138.0, a, Style::new(Font::Sign, 22.0), FOAM); ui.p.text(176.0, 164.0, b, BODY, MIST); return;
     }
     let files: Vec<&Item> = items.iter().filter(|i| i.kind == What::Files).collect(); let most = (items.len() as f32 * 130.5 - 652.5).max(0.0);
     if ui.over(0.0, 80.0, 680.0, 156.0) && ui.i.wheel != 0.0 { let to = (k.isle.scroll.to - ui.i.wheel * 130.5).clamp(0.0, most); k.isle.scroll.aim(to); ui.animate(); } if k.isle.scroll.to > most { k.isle.scroll.aim(most); ui.animate(); }
@@ -163,10 +191,10 @@ fn agents(k: &mut Kelp, ui: &mut Ui) {
         let mut x = 20.0; let mut first = true; for (i, ch) in a.choices.iter().enumerate() { let w = ui.p.width(&ch.label, STRONG) + 28.0; if x + w > 448.0 { break; } let hot = ch.yes && first; if ch.yes { first = false; } if ui.button(id_n("choice", a.id * 8 + i as u64), &ch.label, x, 182.0, w, 34.0, if hot { GARIBALDI } else { SLATE_3 }, if hot { INK } else { FOAM }, STRONG) && !fresh { k.answer(a.id, &ch.id, ch.yes); if ch.yes { k.isle.bubbles(200.0, 16); } k.isle.read_at.jump(0.0); } x += w + 6.0; }
         if can_show && x + 108.0 < 450.0 && ui.button(id("term"), "Go to terminal", x, 182.0, 112.0, 34.0, SLATE_3, FOAM, STRONG) { k.to_terminal(&sel.key); }
     } else {
-        let text = if sel.ours { k.acps.iter().find(|l| l.key == sel.key).map(|l| l.talk.text.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or(sel.summary.clone()) } else { sel.summary.clone() }; let pose = match sel.state { State::Working | State::Thinking => &sprites::WORKING, State::Waiting => &sprites::WAITING, State::Done if now - sel.since < 5000 => &sprites::CELEBRATE, _ => &sprites::IDLE };
+        let text = if sel.ours { k.acps.iter().find(|l| l.key == sel.key).map(|l| l.talk.text.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or(sel.summary.clone()) } else { sel.summary.clone() }; let (first, pose): (Option<&'static sprites::Sheet>, _) = match sel.state { State::Working | State::Thinking => (None, &sprites::WORK), State::Waiting => (Some(&sprites::WAVE), &sprites::IDLE), State::Done if now - sel.since < 20_000 => (Some(&sprites::WAVE), &sprites::GROOVE), _ => (None, &sprites::IDLE) };
         let wide = if k.set.pebble { 316.0 } else { 428.0 }; let lines = if sel.ours { 80 } else { 4 }; let s = if sel.ours { BODY.wrap(wide, lines, 19.0) } else { Style::new(Font::Bold, 15.5).wrap(wide, lines, 21.0) }; let (top, room) = (88.0, if sel.ours { 80.0 } else { 88.0 }); let h = ui.p.height(&text, s); let most = ((h - room) / 19.0).ceil().max(0.0) * 19.0; let at_end = k.isle.read_at.to >= most - 40.0 || sel.state != State::Done;
         if ui.over(20.0, top, wide, room) && ui.i.wheel != 0.0 { let to = (k.isle.read_at.to - ui.i.wheel * 38.0).clamp(0.0, most); k.isle.read_at.aim(to); ui.animate(); } else if sel.ours && at_end && k.isle.read_at.to != most && sel.state != State::Done { k.isle.read_at.aim(most); ui.animate(); } if k.isle.read_at.to > most { k.isle.read_at.jump(most); }
-        ui.p.save(); ui.p.clip(18.0, top, wide + 4.0, room); ui.p.block(20.0, top - k.isle.read_at.x, &text, s, FOAM); ui.p.restore(); if k.set.pebble { let t = k.pace(ui, pose); ui.p.pebble(pose, 398.0, 174.0, 1.5, t); }
+        ui.p.save(); ui.p.clip(18.0, top, wide + 4.0, room); ui.p.block(20.0, top - k.isle.read_at.x, &text, s, FOAM); ui.p.restore(); if k.set.pebble { let (s, t, _) = k.act(ui, "agent", first, pose, 0); let size = ui.p.crisp(1.6); ui.p.pebble(s, 398.0, 174.0, size, t); }
         if sel.ours { let busy = matches!(sel.state, State::Working | State::Thinking); let mut r = std::mem::take(&mut k.isle.reply); let (_, go, _) = ui.field(id("reply"), "Message", &mut r, if busy { "Working on it" } else { "What next?" }, 20.0, 182.0, 344.0, 34.0, BODY, true); if go && !busy && !r.trim().is_empty() { let key = sel.key.clone(); k.reply_agent(&key, r.trim()); r.clear(); } k.isle.reply = r; if ui.button(id("halt"), if busy { "Stop" } else { "End" }, 370.0, 182.0, 78.0, 34.0, SLATE_3, FOAM, STRONG) { let key = sel.key.clone(); k.stop_agent(&key); } }
         else { let mut x = 20.0; if can_show { if ui.button(id("term"), "Go to terminal", x, 182.0, 116.0, 34.0, SLATE_3, FOAM, STRONG) { k.to_terminal(&sel.key); } x += 122.0; } if ui.button(id("hide"), "Hide", x, 182.0, 62.0, 34.0, SLATE_3, FOAM, STRONG) { k.agents.close(&sel.key); } }
     }
@@ -179,7 +207,7 @@ fn agents(k: &mut Kelp, ui: &mut Ui) {
 /// Pick an agent, a folder and a task.
 fn start(k: &mut Kelp, ui: &mut Ui, empty: bool) {
     let have: Vec<Agent> = Agent::ALL.into_iter().filter(|a| k.isle.has(*a)).collect(); ui.p.text(20.0, 64.0, if empty { "Start an agent here" } else { "New session" }, Style::new(Font::Sign, 22.0), FOAM);
-    if have.is_empty() { ui.p.block(20.0, 84.0, "Kelp works with Claude Code, Codex, Gemini CLI and OpenCode. Install one of them and it shows up here.", BODY.wrap(380.0, 3, 19.0), MIST); if k.set.pebble { let t = k.pace(ui, &sprites::WORKING); ui.p.pebble(&sprites::WORKING, 560.0, 216.0, 2.5, t); } return; }
+    if have.is_empty() { ui.p.block(20.0, 84.0, "Kelp works with Claude Code, Codex, Gemini CLI and OpenCode. Install one of them and it shows up here.", BODY.wrap(380.0, 3, 19.0), MIST); if k.set.pebble { let (s, t, _) = k.act(ui, "agent", None, &sprites::WORK, 0); let size = ui.p.crisp(3.2); ui.p.pebble(s, 560.0, OPEN_H - 10.0, size, t); } return; }
     k.isle.which = k.isle.which.min(have.len() - 1); let mut x = 20.0; for (i, a) in have.iter().enumerate() { let w = ui.p.width(a.name(), STRONG) + 46.0; let one = id_n("which", i as u64); let on = i == k.isle.which; let h = ui.hit_as(one, Role::Radio, a.name(), "", Some(on), x, 82.0, w, 34.0); let f = ui.spring(one, 0, on as u8 as f32, SETTLE); ui.p.round(x, 82.0, w, 34.0, 11.0, SLATE_3.mix(FOAM, f)); ui.p.icon(brand(*a), x + 19.0, 99.0, 15.0, FOAM.mix(SLATE, f)); ui.p.text(x + 34.0, 99.0, a.name(), STRONG, FOAM.mix(SLATE, f)); ui.outline(h, x, 82.0, w, 34.0, 11.0); if h.click { k.isle.which = i; k.isle.trouble.clear(); } x += w + 6.0; }
     let name = if k.isle.folder.is_empty() { "Choose a folder".to_string() } else { short(&kelp_core::agents::folder_name(&k.isle.folder), 24) }; let w = ui.p.width(&name, STRONG) + 46.0; let h = ui.hit(id("folder"), Role::Button, &format!("Folder: {name}"), 20.0, 124.0, w, 34.0); let f = ui.spring(id("folder"), 0, h.hover as u8 as f32, SETTLE); ui.p.round(20.0, 124.0, w, 34.0, 11.0, SLATE_3.mix(FOG, 0.1 * f)); ui.p.icon(&icons::FOLDER_OPEN, 39.0, 141.0, 16.0, GOLD); ui.p.text(54.0, 141.0, &name, STRONG, FOAM); ui.outline(h, 20.0, 124.0, w, 34.0, 11.0);
     if h.click && !k.demo { k.hold = true; defer(|| { let f = sys::pick_folder(); crate::app::with(|k| { if let Some(f) = f { k.isle.folder = f; } k.hold = false; let t = kelp_ui::host::time(); k.open(crate::island::TAB_AGENTS, t); }); }); }

@@ -49,6 +49,28 @@ impl Pixels {
         }
         o
     }
+    pub fn crop(&self, x: u32, y: u32, w: u32, h: u32) -> Pixels {
+        let (x, y) = (x.min(self.w), y.min(self.h)); let (w, h) = (w.min(self.w - x), h.min(self.h - y)); let mut o = Pixels::new(w, h); let n = w as usize * 4;
+        for row in 0..h as usize { let from = ((y as usize + row) * self.w as usize + x as usize) * 4; o.data[row * n..][..n].copy_from_slice(&self.data[from..][..n]); } o
+    }
+    /// Cuts away the black bars that video thumbnails carry above and below the picture.
+    pub fn unbarred(self) -> Pixels {
+        let dark = |y: u32| { let row = &self.data[(y * self.w * 4) as usize..][..self.w as usize * 4]; row.chunks_exact(4).step_by(3).all(|p| p[0].max(p[1]).max(p[2]) < 22) };
+        let most = self.h / 3; let top = (0..most).take_while(|y| dark(*y)).count() as u32; let low = (0..most).take_while(|y| dark(self.h - 1 - y)).count() as u32;
+        if top < self.h / 20 || low < self.h / 20 || top == most || low == most || top.abs_diff(low) > self.h / 20 { return self; } self.crop(0, top, self.w, self.h - top - low)
+    }
+    /// A soft, dark glow of this picture to sit behind a panel. Slate at the top, so it grows out of the island.
+    pub fn backdrop(&self) -> Pixels {
+        const W: usize = 68; const H: usize = 24; let k = (W as f32 / self.w as f32).max(H as f32 / self.h as f32); let mut a = vec![[0f32; 3]; W * H];
+        for y in 0..H { for x in 0..W { let sx = ((x as f32 + 0.5 - W as f32 / 2.0) / k + self.w as f32 / 2.0).clamp(0.0, self.w as f32 - 1.0) as u32; let sy = ((y as f32 + 0.5 - H as f32 / 2.0) / k + self.h as f32 * 0.55).clamp(0.0, self.h as f32 - 1.0) as u32; let i = ((sy * self.w + sx) * 4) as usize; for c in 0..3 { a[y * W + x][c] = self.data[i + c] as f32 / 255.0; } } }
+        // Six box blurs, each way, come out as smooth as a true one.
+        for pass in 0..6 { let wide = pass % 2 == 0; let r = if wide { 7i32 } else { 5 }; let mut o = a.clone(); for y in 0..H as i32 { for x in 0..W as i32 { let mut s = [0f32; 3]; for d in -r..=r { let (u, v) = if wide { ((x + d).clamp(0, W as i32 - 1), y) } else { (x, (y + d).clamp(0, H as i32 - 1)) }; for c in 0..3 { s[c] += a[v as usize * W + u as usize][c]; } } o[y as usize * W + x as usize] = s.map(|v| v / (2 * r + 1) as f32); } } a = o; }
+        let mut o = Pixels::new(W as u32, H as u32);
+        for y in 0..H { for x in 0..W {
+            let [b, g, r] = a[y * W + x]; let l = 0.3 * r + 0.59 * g + 0.11 * b; let c = [r, g, b].map(|v| (l + (v - l) * 1.7).clamp(0.0, 1.0)); let top = c[0].max(c[1]).max(c[2]).max(0.01); let dim = (0.30 / top).min(0.62);
+            let down = ((y as f32 / H as f32 - 0.13) / 0.5).clamp(0.0, 1.0); let down = down * down * (3.0 - 2.0 * down); let c = Colour { r: c[0] * dim, g: c[1] * dim, b: c[2] * dim, a: 1.0 }; o.set(x as u32, y as u32, crate::theme::SLATE.mix(c, down * 0.92));
+        } } o
+    }
     /// The colour that stands out in a picture, made bright enough to read on slate.
     pub fn accent(&self) -> Option<Colour> {
         let mut bins = [[0f32; 4]; 24];
@@ -141,7 +163,7 @@ struct Laid { layout: IDWriteTextLayout, w: f32, h: f32, base: f32, used: u32 }
 pub struct Painter {
     s: Rc<Shared>, dc: HDC, dib: HBITMAP, old: HGDIOBJ, bits: *mut u8, pub pw: i32, pub ph: i32, pub scale: f32,
     rt: ID2D1DCRenderTarget, brush: ID2D1SolidColorBrush, st: State, stack: Vec<State>,
-    icons: HashMap<&'static str, ID2D1PathGeometry>, text: HashMap<u64, Laid>, pics: HashMap<u64, Pic>, layers: Vec<ID2D1Layer>, deep: usize, frame: u32,
+    icons: HashMap<&'static str, ID2D1PathGeometry>, text: HashMap<u64, Laid>, pics: HashMap<u64, Pic>, pub(crate) strips: HashMap<&'static str, Pixels>, pub(crate) frames: HashMap<u64, u32>, layers: Vec<ID2D1Layer>, deep: usize, frame: u32,
 }
 impl Drop for Painter { fn drop(&mut self) { unsafe { SelectObject(self.dc, self.old); let _ = DeleteObject(self.dib.into()); let _ = DeleteDC(self.dc); } } }
 
@@ -163,7 +185,7 @@ impl Painter {
             rt.BindDC(dc, &RECT { left: 0, top: 0, right: pw, bottom: ph })?; rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = rt.CreateSolidColorBrush(&D2D1_COLOR_F::default(), None)?;
             let st = State { m: mat(scale, 0.0, 0.0, scale, 0.0, 0.0), a: 1.0, clips: vec![] };
-            Ok(Painter { s, dc, dib, old, bits: bits as *mut u8, pw, ph, scale, rt, brush, st, stack: vec![], icons: HashMap::new(), text: HashMap::new(), pics: HashMap::new(), frame: 0, layers: vec![], deep: 0 })
+            Ok(Painter { s, dc, dib, old, bits: bits as *mut u8, pw, ph, scale, rt, brush, st, stack: vec![], icons: HashMap::new(), text: HashMap::new(), pics: HashMap::new(), strips: HashMap::new(), frames: HashMap::new(), frame: 0, layers: vec![], deep: 0 })
         }
     }
     pub fn dc(&self) -> HDC { self.dc }
@@ -322,7 +344,9 @@ impl Painter {
     }
     pub fn replace(&self, p: &Pic, px: &Pixels) { if px.w as f32 == p.w && px.h as f32 == p.h { unsafe { let _ = p.bmp.CopyFromMemory(None, px.data.as_ptr() as _, px.w * 4); } } }
     pub fn forget(&mut self, k: u64) { self.pics.remove(&k); }
-    pub fn forget_all(&mut self) { self.pics.clear(); self.text.clear(); }
+    /// The nearest size at which one art pixel covers whole screen pixels.
+    pub fn crisp(&self, size: f32) -> f32 { (size * self.scale).round().max(1.0) / self.scale }
+    pub fn forget_all(&mut self) { self.pics.clear(); self.strips.clear(); self.frames.clear(); self.text.clear(); }
     pub fn image(&mut self, p: &Pic, src: (f32, f32, f32, f32), dst: (f32, f32, f32, f32), crisp: bool) {
         let m = if crisp { D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR } else { D2D1_BITMAP_INTERPOLATION_MODE_LINEAR };
         unsafe { self.rt.DrawBitmap(&p.bmp, Some(&rf(dst.0, dst.1, dst.2, dst.3)), self.st.a, m, Some(&rf(src.0, src.1, src.2, src.3))) }

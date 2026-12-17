@@ -81,6 +81,10 @@ pub fn mute_mic(on: bool) -> Option<bool> { unsafe { volume(eCapture)?.SetMute(o
 pub fn sound_muted() -> Option<bool> { unsafe { volume(eRender)?.GetMute().ok().map(|b| b.as_bool()) } }
 pub fn mute_sound(on: bool) -> Option<bool> { unsafe { volume(eRender)?.SetMute(on, std::ptr::null()).ok()?; sound_muted() } }
 
+/// How loud the whole PC is, 0 to 1.
+pub fn loudness() -> Option<f32> { unsafe { volume(eRender)?.GetMasterVolumeLevelScalar().ok() } }
+pub fn set_loudness(v: f32) { unsafe { if let Some(e) = volume(eRender) { let _ = e.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null()); } } }
+
 pub fn chime() { thread_local!(static WAV: &'static [u8] = Box::leak(kelp_core::sound::chime().into_boxed_slice())); WAV.with(|w| unsafe { let _ = PlaySoundW(PCWSTR(w.as_ptr() as _), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }) }
 
 // ---------------------------------------------------------------- other windows
@@ -107,8 +111,17 @@ unsafe fn window_of(pid: u32) -> Option<HWND> {
     let mut s = (pid, None); let _ = EnumWindows(Some(each), LPARAM(&mut s as *mut _ as isize)); s.1
 }
 /// The name of the program a window belongs to, such as `KeePass.exe`.
-pub fn program_of(h: HWND) -> Option<String> { unsafe { let mut pid = 0; GetWindowThreadProcessId(h, Some(&mut pid)); let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let mut b = [0u16; 512]; let mut n = 512; let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(p); r.ok()?; Path::new(&String::from_utf16_lossy(&b[..n as usize])).file_name().map(|f| f.to_string_lossy().into_owned()) } }
+pub fn program_of(h: HWND) -> Option<String> { let mut pid = 0; unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); } program(pid) }
+pub fn program(pid: u32) -> Option<String> { unsafe { let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let mut b = [0u16; 512]; let mut n = 512; let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(p); r.ok()?; Path::new(&String::from_utf16_lossy(&b[..n as usize])).file_name().map(|f| f.to_string_lossy().into_owned()) } }
 
+/// Brings a music player forward, by the name Windows knows it under.
+pub fn show_player(app: &str) -> bool {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL { let s = &mut *(l.0 as *mut (String, Option<HWND>)); if IsWindowVisible(h).as_bool() && GetWindowTextLengthW(h) > 0 && GetWindow(h, GW_OWNER).is_err() && program_of(h).is_some_and(|p| p.to_lowercase().trim_end_matches(".exe") == s.0) { s.1 = Some(h); return false.into(); } true.into() }
+    let low = app.to_lowercase(); let stem = if low.contains("308046b0af4a39cb") { "firefox".into() } else { low.rsplit(['!', '\\', '/']).next().unwrap_or(&low).trim_end_matches(".exe").split('.').next().unwrap_or("").to_string() };
+    let mut s = (stem, None); unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut s as *mut _ as isize)); if let Some(h) = s.1 { if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); } return SetForegroundWindow(h).as_bool(); } }
+    // Not on screen: it may be hidden in the tray. Starting it again brings it back.
+    if app.contains('!') || !app.contains(['\\', '/']) { launch(&format!("shell:AppsFolder\\{app}")); } false
+}
 pub fn launch(what: &str) { let w = HSTRING::from(what); unsafe { ShellExecuteW(None, w!("open"), &w, None, None, SW_SHOWNORMAL); } }
 pub fn reveal(f: &str) { unsafe { let p = ILCreateFromPathW(&HSTRING::from(f)); if !p.is_null() { let _ = SHOpenFolderAndSelectItems(p, None, 0); ILFree(Some(p)); } } }
 pub fn pick_folder() -> Option<String> { unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }

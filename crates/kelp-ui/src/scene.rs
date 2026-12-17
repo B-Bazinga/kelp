@@ -37,7 +37,7 @@ impl Scene {
         let (fw, fh) = (sprites::FISH.w as i32, sprites::FISH.h as i32);
         for i in 0..self.fish.len() {
             let f = &mut self.fish[i]; if !still { f.x += f.v * dt; } if f.x > 500.0 { f.x = -20.0; } if f.x < -20.0 { f.x = 500.0; }
-            let frame = (t * sprites::FISH.fps + f.p) as i32 % 4; let (x0, y0, flip) = (f.x.round() as i32 - fw / 2, (f.y + (t * 1.1 + f.p).sin() * 4.0).round() as i32 - fh / 2, f.v < 0.0);
+            let frame = (t * sprites::FISH.fps + f.p) as i32 % sprites::FISH.frames as i32; let (x0, y0, flip) = (f.x.round() as i32 - fw / 2, (f.y + (t * 1.1 + f.p).sin() * 4.0).round() as i32 - fh / 2, f.v < 0.0);
             for y in 0..fh { for x in 0..fw { let sx = if flip { fw - 1 - x } else { x }; let i = ((y * self.fishes.w as i32 + frame * fw + sx) * 4) as usize; let d = &self.fishes.data; if d[i + 3] > 127 { let c = Colour { b: d[i] as f32 / 255.0, g: d[i + 1] as f32 / 255.0, r: d[i + 2] as f32 / 255.0, a: 1.0 }; self.dot(x0 + x, y0 + y, c, 1.0); } } }
         }
         if n > 0.05 { for i in 0..26 { let p = i as f32 * 2.1; let (x, y) = ((24 + i * 73 % 432) as f32, (LINE + 18 + i * 37 % 84) as f32); self.dot((x + (t * 0.4 + p).sin() * 5.0).round() as i32, (y + (t * 0.3 + p).cos() * 4.0).round() as i32, MINT, n * clamp01((t * 0.9 + p).sin() * 1.2)); } }
