@@ -183,7 +183,7 @@ impl Kelp {
     pub fn best_tab(&self) -> usize { match self.activity(host::time()).0 { Activity::TimerDone | Activity::Timer => TAB_TIME, Activity::AgentWaiting | Activity::AgentWorking => TAB_AGENTS, Activity::Drop => TAB_POUCH, Activity::Music => 0, Activity::Notice => self.notice.as_ref().map_or(TAB_HOME, |n| n.tab), Activity::Rest => if self.player().is_some() && self.isle.tab == 0 { 0 } else { self.isle.tab } } }
 
     fn second(&mut self, h: HWND) {
-        let t = host::time(); self.check_timers(); self.save_now(); let l = sys::local(); let m = l.m; let mut draw = self.isle.open || host::hwnd(SETTINGS).is_some();
+        let t = host::time(); if !self.players.is_empty() && self.media.stuck() { self.players.clear(); self.gone = None; host::wake(ISLAND); } self.check_timers(); self.save_now(); let l = sys::local(); let m = l.m; let mut draw = self.isle.open || host::hwnd(SETTINGS).is_some();
         if m != self.minute { self.minute = m; draw = true; self.agents.tidy(sys::now()); self.closed_agents(); if m % 10 == 0 && self.pouch.expire(sys::now(), self.set.clipboard_days) { self.pouch_dirty = true; } let d = l.day(); let n = self.todos.len(); self.todos.retain(|x| !x.done || x.day == d); if n != self.todos.len() { self.save_todos(); } }
         if self.isle.open { self.mic = sys::mic_muted(); self.weather_check(t); } if host::hwnd(SETTINGS).is_some() { self.usage.read(); }
         if let Some(n) = &self.notice { if n.until < t { self.notice = None; draw = true; } else if n.alarm && self.set.sounds && t > self.next_chime { self.next_chime = t + 4.0; sys::chime(); } }

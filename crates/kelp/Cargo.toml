@@ -14,6 +14,7 @@ kelp-ui.workspace = true
 kelp-link.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+windows-future = "0.2.1"
 windows-core.workspace = true
 [dependencies.windows]
 workspace = true

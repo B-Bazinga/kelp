@@ -3,9 +3,10 @@ use crate::{bus::{Bus, Event}, sys};
 use kelp_core::sound::{Meter, BANDS};
 use kelp_ui::icons::{self, Icon};
 use windows::core::Interface;
-use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::{channel, RecvTimeoutError, Sender}, Arc, Condvar, Mutex}, time::Duration};
+use std::{collections::HashMap, sync::{atomic::{AtomicBool, AtomicI64, Ordering::Relaxed}, mpsc::{channel, RecvTimeoutError, Sender}, Arc, Condvar, Mutex}, time::{Duration, Instant}};
 use windows::core::Result;
 use windows::Foundation::TypedEventHandler;
+use windows_future::{AsyncStatus, IAsyncOperation};
 use windows::Media::Control::{GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status};
 use windows::Media::MediaPlaybackType;
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
@@ -56,46 +57,50 @@ impl Player {
     pub fn app_name(&self) -> String { if self.app.to_lowercase().contains(YT_MUSIC) { return "YouTube Music".into(); } let a = self.app.rsplit('!').next().unwrap_or(&self.app); let a = a.rsplit(['\\', '/']).next().unwrap_or(a).trim_end_matches(".exe"); let a = a.split('_').next().unwrap_or(a); let a = a.rsplit('.').next().unwrap_or(a); match a { "308046B0AF4A39CB" => "Firefox".into(), "App" | "" => "Player".into(), "MSEdge" | "msedge" => "Edge".into(), a => { let mut c = a.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() } } }
 }
 
-pub enum Do { Toggle(String), Next(String), Prev(String), Seek(String, i64), Look, /** The details of a song changed, maybe its cover. */ Cover, /** Who can be heard right now. */ Voices, Volume(Vec<u32>, f32), Mute(Vec<u32>, bool) }
+pub enum Do { Toggle(String), Next(String), Prev(String), Seek(String, i64), Look, /** The list of players changed. */ Sessions, /** The details of a song changed, maybe its cover. */ Cover, /** Who can be heard right now. */ Voices, Volume(Vec<u32>, f32), Mute(Vec<u32>, bool) }
 #[derive(Clone)]
-pub struct Media(Sender<Do>);
+pub struct Media { tx: Sender<Do>, mix: Sender<Do>, /** Since when it has been waiting for Windows, or 0. */ busy: Arc<AtomicI64> }
 impl Media {
-    pub fn send(&self, d: Do) { let _ = self.0.send(d); }
+    pub fn send(&self, d: Do) { let _ = if matches!(d, Do::Voices | Do::Volume(..) | Do::Mute(..)) { self.mix.send(d) } else { self.tx.send(d) }; }
+    /// Windows has not answered for a while, so what Kelp knows about the music is old.
+    pub fn stuck(&self) -> bool { let b = self.busy.load(Relaxed); b > 0 && sys::now() - b > 8000 }
     pub fn start(bus: Bus) -> Media {
-        let (tx, rx) = channel(); if std::env::var_os("KELP_TEST_NO_MEDIA").is_some() { return Media(tx); } let me = tx.clone();
+        let (tx, rx) = channel(); let (mix, knobs) = channel(); let busy = Arc::new(AtomicI64::new(0)); let media = Media { tx: tx.clone(), mix, busy: busy.clone() }; if std::env::var_os("KELP_TEST_NO_MEDIA").is_some() { return media; } let me = tx;
+        let b = bus.clone(); std::thread::Builder::new().name("mixer".into()).stack_size(128 * 1024).spawn(move || unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); while let Ok(d) = knobs.recv() { match d { Do::Voices => b.send(Event::Voices(voices().unwrap_or_default())), Do::Volume(p, v) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMasterVolume(v, std::ptr::null()); }); } Do::Mute(p, on) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMute(on, std::ptr::null()); }); } _ => {} } } }).ok();
         std::thread::Builder::new().name("media".into()).stack_size(256 * 1024).spawn(move || unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED); let Ok(m) = Manager::RequestAsync().and_then(|a| a.get()) else { return };
-            let look = |tx: &Sender<Do>| { let tx = tx.clone(); move || { let _ = tx.send(Do::Look); Ok(()) } };
-            let l = look(&me); let _ = m.SessionsChanged(&TypedEventHandler::new(move |_, _| l())); let l = look(&me); let _ = m.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| l()));
-            let mut seen: Vec<(Session, [i64; 3])> = vec![]; let mut arts: HashMap<String, (String, Option<Arc<Art>>, i64, u64)> = HashMap::new(); let mut last: Vec<Player> = vec![]; let mut clocks: HashMap<String, Clock> = HashMap::new(); let mut first = true; let mut again = false; let mut fresh = false;
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED); const GAP: Duration = Duration::from_millis(250); 'connect: loop {
+            busy.store(sys::now(), Relaxed); let Ok(m) = Manager::RequestAsync().and_then(|a| wait(&a, 5000)) else { bus.send(Event::Media(vec![])); std::thread::sleep(Duration::from_secs(10)); continue };
+            let tell = |tx: &Sender<Do>, d: fn() -> Do| { let tx = tx.clone(); move || { let _ = tx.send(d()); Ok(()) } };
+            let l = tell(&me, || Do::Sessions); let _ = m.SessionsChanged(&TypedEventHandler::new(move |_, _| l())); let l = tell(&me, || Do::Look); let _ = m.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| l()));
+            let mut seen: Vec<Session> = vec![]; let mut arts: HashMap<String, (String, Option<Arc<Art>>, i64, u64)> = HashMap::new(); let mut last: Vec<Player> = vec![]; let mut clocks: HashMap<String, Clock> = HashMap::new(); let mut sync = true; let mut again; let mut fresh = false; let mut due: Option<Instant> = Some(Instant::now()); let mut read_at = Instant::now() - GAP;
             loop {
-                if !first { match rx.recv_timeout(Duration::from_millis(if again { 700 } else { 3_600_000 })) {
-                    Ok(Do::Look) => {} Ok(Do::Cover) => fresh = true,
-                    Ok(Do::Voices) => { bus.send(Event::Voices(voices().unwrap_or_default())); continue; }
-                    Ok(Do::Volume(p, v)) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMasterVolume(v, std::ptr::null()); }); continue; }
-                    Ok(Do::Mute(p, on)) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMute(on, std::ptr::null()); }); continue; }
-                    Ok(d) => { let (Do::Toggle(a) | Do::Next(a) | Do::Prev(a) | Do::Seek(a, _)) = &d else { continue }; if let Some((s, _)) = seen.iter().find(|(s, _)| s.SourceAppUserModelId().is_ok_and(|i| i == a.as_str())) { let r = match &d { Do::Toggle(_) => s.TryTogglePlayPauseAsync(), Do::Next(_) => s.TrySkipNextAsync(), Do::Prev(_) => s.TrySkipPreviousAsync(), Do::Seek(_, ms) => s.TryChangePlaybackPositionAsync(ms * 10_000 + s.GetTimelineProperties().and_then(|t| t.StartTime()).map_or(0, |t| t.Duration)), _ => continue }; let ok = r.and_then(|r| r.get()).unwrap_or(false); if let (true, Do::Seek(_, ms), Some(c)) = (ok, &d, clocks.get_mut(a)) { c.pos = *ms; c.at = sys::now(); } } }
-                    Err(RecvTimeoutError::Timeout) => {} Err(_) => return,
-                } }
-                // Players send several changes at once. Wait a moment and read them together.
-                first = false; std::thread::sleep(Duration::from_millis(50)); let mut held = vec![]; while let Ok(d) = rx.try_recv() { match d { Do::Look => {} Do::Cover => fresh = true, d => held.push(d) } } for d in held { let _ = me.send(d); }
-                let list: Vec<Session> = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
-                let same = list.len() == seen.len() && list.iter().zip(&seen).all(|(a, b)| a == &b.0);
-                if !same {
-                    for (s, t) in seen.drain(..) { let _ = s.RemoveMediaPropertiesChanged(t[0]); let _ = s.RemovePlaybackInfoChanged(t[1]); let _ = s.RemoveTimelinePropertiesChanged(t[2]); }
-                    for s in &list { let (a, b, c) = ({ let tx = me.clone(); move || { let _ = tx.send(Do::Cover); Ok(()) } }, look(&me), look(&me)); let t = [s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| a())).unwrap_or(0), s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| b())).unwrap_or(0), s.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| c())).unwrap_or(0)]; seen.push((s.clone(), t)); }
+                // Wait for news, then read once for all of it. Never more than four times a second: some players report many times a second,
+                // and the Windows service behind this starts a thread for every question it has not answered yet.
+                while due.is_none_or(|d| d > Instant::now()) {
+                    busy.store(0, Relaxed); let left = due.map_or(Duration::from_secs(3600), |d| d.saturating_duration_since(Instant::now())); let soon = |due: &mut Option<Instant>| { let d = Instant::now() + Duration::from_millis(60); *due = Some(due.map_or(d, |x| x.min(d)).max(read_at + GAP)); };
+                    match rx.recv_timeout(left) {
+                        Ok(Do::Look) => soon(&mut due), Ok(Do::Cover) => { fresh = true; soon(&mut due); } Ok(Do::Sessions) => { sync = true; soon(&mut due); }
+                        Ok(d) => { busy.store(sys::now(), Relaxed); let (Do::Toggle(a) | Do::Next(a) | Do::Prev(a) | Do::Seek(a, _)) = &d else { continue }; if let Some(s) = seen.iter().find(|s| s.SourceAppUserModelId().is_ok_and(|i| i == a.as_str())) { let r = match &d { Do::Toggle(_) => s.TryTogglePlayPauseAsync(), Do::Next(_) => s.TrySkipNextAsync(), Do::Prev(_) => s.TrySkipPreviousAsync(), Do::Seek(_, ms) => s.TryChangePlaybackPositionAsync(ms * 10_000 + s.GetTimelineProperties().and_then(|t| t.StartTime()).map_or(0, |t| t.Duration)), _ => continue }; let ok = r.and_then(|r| wait(&r, 2000)).unwrap_or(false); if let (true, Do::Seek(_, ms), Some(c)) = (ok, &d, clocks.get_mut(a)) { c.pos = *ms; c.at = sys::now(); } } }
+                        Err(RecvTimeoutError::Timeout) => {} Err(_) => return,
+                    }
                 }
-                let cur = m.GetCurrentSession().ok().and_then(|s| s.SourceAppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default(); again = false;
-                let now: Vec<Player> = list.iter().filter_map(|s| { let (mut p, thumb, told) = read(s).ok()?; if p.title.is_empty() { return None; } p.current = p.app == cur;
+                busy.store(sys::now(), Relaxed); read_at = Instant::now();
+                // Listen to each session again only when Windows says the list itself has changed.
+                if std::mem::take(&mut sync) {
+                    let Ok(list) = m.GetSessions() else { std::thread::sleep(Duration::from_secs(3)); continue 'connect }; let old = std::mem::take(&mut seen);
+                    for s in list { if !old.contains(&s) { let (a, b, c) = (tell(&me, || Do::Cover), tell(&me, || Do::Look), tell(&me, || Do::Look)); let _ = s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| a())); let _ = s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| b())); let _ = s.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| c())); } seen.push(s); }
+                }
+                let cur = m.GetCurrentSession().ok().and_then(|s| s.SourceAppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default(); again = false; let mut lost = false;
+                let now: Vec<Player> = seen.iter().filter_map(|s| { let Ok((mut p, thumb, told)) = read(s) else { lost = true; return None }; if p.title.is_empty() { return None; } p.current = p.app == cur;
                     let k = format!("{}\n{}", p.title, p.artist); let a = arts.entry(p.app.clone()).or_default();
                     clocks.entry(p.app.clone()).or_default().fix(&mut p, &k, told);
                     // The cover often arrives a moment after the title, and until then Windows may still hand out the last one. So look again for a while.
                     let ms = sys::now(); if a.0 != k { *a = (k, None, ms + 5000, 0); } else if fresh { a.2 = a.2.max(ms + 1500); }
                     if ms < a.2 { again = true; if let Some(b) = thumb.and_then(|t| bytes(&t).ok()) { let id = kelp_ui::gfx::key(&b); if id != a.3 { a.3 = id; a.1 = art(b, &p.app); } } }
                     p.art = a.1.clone(); Some(p) }).collect(); fresh = false;
-                if now != last { last = now.clone(); bus.send(Event::Media(now)); }
-            }
-        }).ok(); Media(tx)
+                due = again.then(|| Instant::now() + Duration::from_millis(700)); if lost { sync = true; due = Some(Instant::now() + Duration::from_secs(3)); } if now != last { last = now.clone(); bus.send(Event::Media(now)); }
+            } }
+        }).ok(); media
     }
 }
 /// Some players say where they are only now and then, and not after a pause or a jump. This keeps count in between.
@@ -108,13 +113,15 @@ impl Clock {
     }
 }
 fn read(s: &Session) -> Result<(Player, Option<IRandomAccessStreamReference>, (i64, i64))> {
-    let p = s.TryGetMediaPropertiesAsync()?.get()?; let i = s.GetPlaybackInfo()?; let c = i.Controls()?; let t = s.GetTimelineProperties()?; let now = sys::now();
+    let p = wait(&s.TryGetMediaPropertiesAsync()?, 1500)?; let i = s.GetPlaybackInfo()?; let c = i.Controls()?; let t = s.GetTimelineProperties()?; let now = sys::now();
     // Windows counts from 1601 in 100 ns steps.
     let at = t.LastUpdatedTime().map_or(0, |d| d.UniversalTime / 10_000 - 11_644_473_600_000); let ms = |t: Result<windows::Foundation::TimeSpan>| t.map_or(0, |t| t.Duration / 10_000); let start = ms(t.StartTime());
     Ok((Player { app: s.SourceAppUserModelId()?.to_string(), title: p.Title()?.to_string(), artist: { let a = p.Artist()?.to_string(); if a.is_empty() { p.AlbumArtist()?.to_string() } else { a } }, playing: i.PlaybackStatus()? == Status::Playing, current: false,
         pos: ms(t.Position()) - start, len: Some((ms(t.EndTime()) - start).max(0)).filter(|l| *l < 86_400_000).unwrap_or(0), at: if at > now - 86_400_000 && at <= now { at } else { now }, rate: i.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0), can_seek: c.IsPlaybackPositionEnabled().unwrap_or(false), can_next: c.IsNextEnabled().unwrap_or(false), can_prev: c.IsPreviousEnabled().unwrap_or(false), video: p.PlaybackType().and_then(|t| t.Value()).is_ok_and(|t| t == MediaPlaybackType::Video), art: None }, p.Thumbnail().ok(), (ms(t.Position()), at)))
 }
-fn bytes(r: &IRandomAccessStreamReference) -> Result<Vec<u8>> { let s = r.OpenReadAsync()?.get()?; let n = s.Size()?.min(12_000_000) as u32; let d = DataReader::CreateDataReader(&s.GetInputStreamAt(0)?)?; let got = d.LoadAsync(n)?.get()?; let mut v = vec![0; got as usize]; d.ReadBytes(&mut v)?; Ok(v) }
+/// Waits for Windows, but not for ever: its media service can stop answering.
+fn wait<T: windows::core::RuntimeType + 'static>(op: &IAsyncOperation<T>, ms: u64) -> Result<T> { let end = Instant::now() + Duration::from_millis(ms); while op.Status()? == AsyncStatus::Started { if Instant::now() > end { let _ = op.Cancel(); return Err(windows::core::Error::empty()); } std::thread::sleep(Duration::from_millis(3)); } op.GetResults() }
+fn bytes(r: &IRandomAccessStreamReference) -> Result<Vec<u8>> { let s = wait(&r.OpenReadAsync()?, 2000)?; let n = s.Size()?.min(12_000_000) as u32; let d = DataReader::CreateDataReader(&s.GetInputStreamAt(0)?)?; let op = d.LoadAsync(n)?; let end = Instant::now() + Duration::from_secs(2); while op.Status()? == AsyncStatus::Started { if Instant::now() > end { let _ = op.Cancel(); return Err(windows::core::Error::empty()); } std::thread::sleep(Duration::from_millis(3)); } let got = op.GetResults()?; let mut v = vec![0; got as usize]; d.ReadBytes(&mut v)?; Ok(v) }
 
 // ---------------------------------------------------------------- the mixer
 /// Visits every program that is playing sound: process id, name, volume.
@@ -145,16 +152,16 @@ unsafe fn listen(out: &Mutex<Heard>, on: &AtomicBool) -> Result<()> {
     let float = fmt.wFormatTag == 3 || (fmt.wFormatTag as u32 == WAVE_FORMAT_EXTENSIBLE && { let x = *(f as *const WAVEFORMATEXTENSIBLE); let s = x.SubFormat; s.data1 == 3 }); let (ch, bits) = (fmt.nChannels as usize, fmt.wBitsPerSample);
     let r = c.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 2_000_000, 0, f, None); CoTaskMemFree(Some(f as _)); r?; let cap: IAudioCaptureClient = c.GetService()?; c.Start()?; out.lock().unwrap().rate = fmt.nSamplesPerSec as f32; let mut quiet = 0; let mut n = 0u32;
     while on.load(Relaxed) {
-        std::thread::sleep(Duration::from_millis(12)); let mut got = false; n += 1;
+        std::thread::sleep(Duration::from_millis(20)); let mut got = false; n += 1;
         // Follow the person to their headphones.
-        if n % 160 == 0 && e.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| d.GetId()).is_ok_and(|i| i.to_string().unwrap_or_default() != id) { break; }
+        if n % 100 == 0 && e.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| d.GetId()).is_ok_and(|i| i.to_string().unwrap_or_default() != id) { break; }
         while cap.GetNextPacketSize()? > 0 {
             let (mut p, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0); cap.GetBuffer(&mut p, &mut frames, &mut flags, None, None)?; let silent = flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0; let mut h = out.lock().unwrap(); got = true;
             for i in 0..frames as usize { let mut v = 0.0; if !silent { for k in 0..ch.min(2) { let j = i * ch + k; v += if float && bits == 32 { *(p as *const f32).add(j) } else if bits == 16 { *(p as *const i16).add(j) as f32 / 32_768.0 } else if bits == 32 { *(p as *const i32).add(j) as f32 / 2_147_483_648.0 } else { 0.0 }; } } h.meter.push(v / ch.clamp(1, 2) as f32); }
             h.fresh = true; drop(h); cap.ReleaseBuffer(frames)?;
         }
         // With nothing playing, Windows sends nothing at all. Feed silence so the picture settles.
-        if got { quiet = 0; } else { quiet += 1; if quiet > 6 { let mut h = out.lock().unwrap(); for _ in 0..(fmt.nSamplesPerSec / 80) { h.meter.push(0.0); } } }
+        if got { quiet = 0; } else { quiet += 1; if quiet > 4 { let mut h = out.lock().unwrap(); for _ in 0..(fmt.nSamplesPerSec / 50) { h.meter.push(0.0); } } }
     }
     c.Stop()?; out.lock().unwrap().fresh = false; Ok(())
 }
