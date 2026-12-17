@@ -14,6 +14,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW, OUT = ROOT / "assets/raw", ROOT / "assets/pebble"
 
 
+@lru_cache(2)
 def frames(video):
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(["ffmpeg", "-v", "error", "-i", str(RAW / video), f"{d}/%04d.png"], check=True)
@@ -179,7 +181,7 @@ def cut(name, m, pal, small=None):
     im.save(OUT / f"{tag}.png", optimize=True)
     size = (OUT / f"{tag}.png").stat().st_size
     print(f"{tag}: {len(seq)} frames of {w}x{h}, source {i}..{i + n}, loop error {e:.2f}, {size // 1024} KB")
-    return {"file": f"{tag}.png", "frames": len(seq), "width": w, "height": h, "fps": 24 / step * m.get("rate", 1), "loop": m.get("loop", True)}
+    return {"file": f"{tag}.png", "frames": len(seq), "width": w, "height": h, "fps": 24 / step * m.get("rate", 1), "loop": m.get("loop", True), "x": int(x0), "y": int(y0)}
 
 
 def main():
@@ -190,7 +192,7 @@ def main():
         pal = np.array(json.loads(pal_file.read_text()), float)
     else:
         pix = np.concatenate([np.concatenate(cut(n, {**moves[n], "step": 12}, None)) for n in moves if not moves[n].get("props")])
-        pal = palette(pix, 36)
+        pal = palette(pix, 48)
         pal_file.write_text(json.dumps(pal.astype(int).tolist()))
     atlas_file = OUT / "atlas.json"
     atlas = json.loads(atlas_file.read_text()) if atlas_file.exists() else {}

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kelp: a free dynamic island for Windows</title>
+<meta name="description" content="Kelp holds your music, files, timers and coding agents at the top of your screen. Free, open source, 2.5 MB.">
+<meta name="theme-color" content="#DCE8DF">
+<link rel="icon" href="art/icon.png">
+<link rel="stylesheet" href="site.css">
+<script>
+// One art pixel is the same whole number of screen pixels everywhere on the page.
+(function(){function f(){var d=devicePixelRatio||1,w=document.documentElement.clientWidth||innerWidth;document.documentElement.style.setProperty('--px',Math.max(Math.round(1.7*d),Math.round(w*d/480))/d+'px')}f();addEventListener('resize',f);window.fitPixels=f})()
+</script>
+</head>
+<body>
+
+<header id="nav"><div class="face">
+  <nav class="n on" data-n="links"><span class="head"><canvas data-pb="idle_s"></canvas></span><a class="brand" href="#top">Kelp</a><a class="x" href="#music">Features</a><a class="x" href="#agents">Agents</a><a class="x" href="#light">Performance</a><a href="#get">Download</a></nav>
+  <div class="n" data-n="music"><img src="art/cover-low.png" alt=""><span>Low Tide</span><span class="bars"><i></i><i></i><i></i><i></i></span></div>
+  <div class="n" data-n="agents"><span class="head"><canvas data-pb="idle_s"></canvas></span><span id="navq">Claude needs an answer</span><em></em></div>
+  <div class="n" data-n="time"><span class="head"><canvas data-pb="idle_s"></canvas></span><span>Focus</span><span class="num clock">25:00</span></div>
+</div></header>
+
+<main>
+<section id="top" class="hero">
+  <div class="sky"></div>
+  <h1><span class="ln"><span>Keep your</span></span><span class="ln"><span>day afloat</span></span></h1>
+  <canvas class="cove" width="480" height="270" aria-hidden="true"></canvas>
+  <div class="raft"><canvas data-pb="float" data-hop></canvas></div>
+  <div class="wake" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="cta">
+    <p class="lead">A free dynamic island for Windows. It holds your music, files, timers and coding agents at the top of your screen.</p>
+    <div class="acts"><a class="btn go" href="#get">Download for Windows</a><a class="btn line" href="#agents">See what it does</a></div>
+  </div>
+</section>
+
+<section id="sizes" class="forest"><div class="w two">
+  <div class="say">
+    <h2>One shape,<br>four sizes</h2>
+    <p class="lead">A sliver when nothing is happening. A full panel when you reach for it. It never takes your cursor or covers a game.</p>
+    <div class="lap" aria-hidden="true"><canvas data-pb="swim"></canvas></div>
+  </div>
+  <div class="fit"><div class="states">
+    <div class="edge">{{glance:rest}}</div>
+    <div class="edge">{{glance:timer}}</div>
+    <div class="edge">{{glance:music}}{{glance:dot}}</div>
+    <div class="edge">{{panel:PanelTime}}</div>
+  </div></div>
+</div></section>
+
+<section id="music" class="forest"><div class="desk">
+  <canvas class="forest-art" width="672" height="378" aria-hidden="true"></canvas>
+  <canvas class="kelps" aria-hidden="true"></canvas>
+  <div class="hang fit">{{now}}</div>
+  <div class="over">
+    <h2>Skip the song,<br>not your place</h2>
+    <p class="lead">Whatever is playing, Kelp finds it. Nothing to set up, no accounts to link.</p>
+    <div class="from" role="group" aria-label="Try a source">
+      <button data-src="spotify" class="on">{{i:ph:spotify-logo-fill@20}}Spotify</button>
+      <button data-src="ytm">{{i:simple-icons:youtubemusic@18}}YouTube Music</button>
+      <button data-src="tab">{{i:ph:globe-bold@18}}A browser tab</button>
+      <button data-src="pod">{{i:ph:apple-podcasts-logo-fill@20}}A podcast</button>
+    </div>
+  </div>
+  <div class="ledge"><canvas data-pb="dance" data-first="phones" data-hop></canvas></div>
+</div></section>
+
+<section id="pouch" class="abyss"><div class="w two">
+  <div class="say">
+    <h2>A pouch for files and copies</h2>
+    <p class="lead">Drop something in, switch windows, pull it out. Everything you copied today is in there too, and it never leaves your PC.</p>
+  </div>
+  <div class="fit"><div class="tray">
+    <div class="edge">{{panel:PanelPouch}}</div>
+    <div class="drop" tabindex="0" aria-label="Drag this file into the pouch">{{tile:site-photo.jpg|Image, 3.1 MB}}</div>
+    <div class="hand" aria-hidden="true">{{i:ph:cursor-fill@30}}</div>
+  </div></div>
+</div></section>
+
+<section id="agents" class="gold"><div class="w">
+  <div class="top"><h2>Your agent has<br>a question</h2><p class="lead">Claude Code, Codex and Gemini CLI report in. When one gets stuck, answer from the island and stay where you are.</p></div>
+  <div class="row"><div class="stand"><canvas data-pb="idle" data-now-and-then="wave" data-hop></canvas></div><div class="fit ask">{{panel:PanelAgents}}<div class="res" aria-live="polite"><b>Migration finished</b><span>4 tables changed on staging. Claude is carrying on.</span><button>Ask me again</button></div></div></div>
+</div></section>
+
+<section id="time">
+  <div class="hold">
+    <h2 class="w">Watch the time go out</h2>
+    <div class="dig clock">25:00</div>
+    <div class="water"><div class="in"><h2 class="w" aria-hidden="true">Watch the time go out</h2><div class="dig clock" aria-hidden="true">25:00</div></div></div>
+    <div class="drift"><canvas data-pb="float"></canvas></div>
+    <div class="foot w"><p class="lead">Start a timer and the water drops as you work. Glance up, and you know how long is left.</p></div>
+  </div>
+</section>
+
+<section id="light" class="abyss"><div class="w">
+  <div class="top"><h2>Light enough<br>to forget</h2><p class="lead">Measured on the finished app, on an ordinary laptop, with the island on screen.</p></div>
+  <dl>
+    <div class="big"><dd>6.5<small> MB</small></dd><dt>Memory at rest</dt><canvas data-pb="sleep"></canvas></div>
+    <div><dd>0.0%</dd><dt>Processor at rest</dt></div>
+    <div><dd>90 ms</dd><dt>From click to on screen</dt></div>
+    <div><dd>2.5 MB</dd><dt>The whole installer</dt></div>
+    <div><dd>0</dd><dt>Accounts, trackers or adverts</dt></div>
+  </dl>
+</div></section>
+
+<section id="get" class="abyss">
+  <div class="tx"><h2>Free, open<br>and yours</h2><p class="lead">MIT licensed and written in Rust.<br>Use it, change it, or help build it.</p>
+  <div class="acts"><a class="btn go" href="KelpSetup.exe" download>Download for Windows</a><span class="spec">KelpSetup.exe, 2.5 MB</span></div></div>
+  <canvas class="floor" width="480" height="270" aria-hidden="true"></canvas>
+  <div class="bed"><canvas data-pb="sleep" data-first="nap"></canvas></div>
+</section>
+</main>
+
+<footer><div class="w"><b>Kelp</b><span>Windows 10 and 11</span><span>MIT licence</span><span>Pixel art made with Gemini</span></div></footer>
+<script src="lenis.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

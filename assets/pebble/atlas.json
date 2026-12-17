@@ -5,7 +5,9 @@
     "width": 136,
     "height": 64,
     "fps": 12.0,
-    "loop": true
+    "loop": true,
+    "x": 41,
+    "y": 27
   },
   "float_s": {
     "file": "float_s.png",
@@ -13,7 +15,9 @@
     "width": 59,
     "height": 28,
     "fps": 12.0,
-    "loop": true
+    "loop": true,
+    "x": 18,
+    "y": 12
   },
   "swim": {
     "file": "swim.png",
@@ -21,7 +25,9 @@
     "width": 106,
     "height": 42,
     "fps": 12.0,
-    "loop": true
+    "loop": true,
+    "x": 11,
+    "y": 19
   },
   "swim_s": {
     "file": "swim_s.png",
@@ -29,7 +35,9 @@
     "width": 76,
     "height": 30,
     "fps": 12.0,
-    "loop": true
+    "loop": true,
+    "x": 8,
+    "y": 14
   },
   "idle": {
     "file": "idle.png",
@@ -37,7 +45,9 @@
     "width": 67,
     "height": 86,
     "fps": 12.0,
-    "loop": true
+    "loop": true,
+    "x": 77,
+    "y": 18
   },
   "idle_s": {
     "file": "idle_s.png",
@@ -45,7 +55,9 @@
     "width": 37,
     "height": 48,
     "fps": 12.0,
-    "loop": true
+    "loop": true,
+    "x": 43,
+    "y": 10
   },
   "wave": {
     "file": "wave.png",
@@ -53,7 +65,9 @@
     "width": 69,
     "height": 86,
     "fps": 12.0,
-    "loop": false
+    "loop": false,
+    "x": 75,
+    "y": 18
   },
   "wave_s": {
     "file": "wave_s.png",
@@ -61,7 +75,9 @@
     "width": 38,
     "height": 48,
     "fps": 12.0,
-    "loop": false
+    "loop": false,
+    "x": 42,
+    "y": 10
   },
   "groove": {
     "file": "groove.png",
@@ -69,7 +85,9 @@
     "width": 72,
     "height": 86,
     "fps": 12.0,
-    "loop": true
+    "loop": true,
+    "x": 72,
+    "y": 18
   },
   "groove_s": {
     "file": "groove_s.png",
@@ -77,6 +95,156 @@
     "width": 40,
     "height": 48,
     "fps": 12.0,
+    "loop": true,
+    "x": 40,
+    "y": 10
+  },
+  "work": {
+    "file": "work.png",
+    "frames": 27,
+    "width": 78,
+    "height": 78,
+    "fps": 12.0,
+    "loop": true,
+    "x": 62,
+    "y": 24
+  },
+  "work_s": {
+    "file": "work_s.png",
+    "frames": 27,
+    "width": 45,
+    "height": 46,
+    "fps": 12.0,
+    "loop": true,
+    "x": 37,
+    "y": 14
+  },
+  "nap": {
+    "file": "nap.png",
+    "frames": 29,
+    "width": 81,
+    "height": 89,
+    "fps": 12.0,
+    "loop": false,
+    "x": 61,
+    "y": 21
+  },
+  "nap_s": {
+    "file": "nap_s.png",
+    "frames": 29,
+    "width": 42,
+    "height": 46,
+    "fps": 12.0,
+    "loop": false,
+    "x": 31,
+    "y": 11
+  },
+  "sleep": {
+    "file": "sleep.png",
+    "frames": 10,
+    "width": 80,
+    "height": 57,
+    "fps": 6.0,
+    "loop": true,
+    "x": 62,
+    "y": 47
+  },
+  "sleep_s": {
+    "file": "sleep_s.png",
+    "frames": 10,
+    "width": 34,
+    "height": 24,
+    "fps": 6.0,
+    "loop": true,
+    "x": 26,
+    "y": 20
+  },
+  "kelp_a": {
+    "file": "kelp_a.png",
+    "frames": 1,
+    "width": 39,
+    "height": 173,
+    "fps": 1,
     "loop": true
+  },
+  "kelp_a_s": {
+    "file": "kelp_a_s.png",
+    "frames": 1,
+    "width": 14,
+    "height": 64,
+    "fps": 1,
+    "loop": true
+  },
+  "kelp_b": {
+    "file": "kelp_b.png",
+    "frames": 1,
+    "width": 39,
+    "height": 155,
+    "fps": 1,
+    "loop": true
+  },
+  "kelp_b_s": {
+    "file": "kelp_b_s.png",
+    "frames": 1,
+    "width": 14,
+    "height": 57,
+    "fps": 1,
+    "loop": true
+  },
+  "kelp_c": {
+    "file": "kelp_c.png",
+    "frames": 1,
+    "width": 37,
+    "height": 138,
+    "fps": 1,
+    "loop": true
+  },
+  "kelp_c_s": {
+    "file": "kelp_c_s.png",
+    "frames": 1,
+    "width": 14,
+    "height": 50,
+    "fps": 1,
+    "loop": true
+  },
+  "phones": {
+    "file": "phones.png",
+    "frames": 31,
+    "width": 83,
+    "height": 97,
+    "fps": 12.0,
+    "loop": false,
+    "x": 57,
+    "y": 10
+  },
+  "phones_s": {
+    "file": "phones_s.png",
+    "frames": 31,
+    "width": 41,
+    "height": 48,
+    "fps": 12.0,
+    "loop": false,
+    "x": 28,
+    "y": 5
+  },
+  "dance": {
+    "file": "dance.png",
+    "frames": 24,
+    "width": 79,
+    "height": 94,
+    "fps": 12.0,
+    "loop": true,
+    "x": 50,
+    "y": 13
+  },
+  "dance_s": {
+    "file": "dance_s.png",
+    "frames": 24,
+    "width": 41,
+    "height": 48,
+    "fps": 12.0,
+    "loop": true,
+    "x": 25,
+    "y": 7
   }
 }

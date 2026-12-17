@@ -87,4 +87,5 @@ def build(name):
     OUT.mkdir(exist_ok=True); (OUT / f"{name}.html").write_text(t, "utf8"); print(name, f"{len(t) / 1024:.0f} KB")
 
 
-for n in sys.argv[1:] or [f.stem for f in HERE.glob("*.html")]: build(n)
+if __name__ == "__main__":
+    for n in sys.argv[1:] or [f.stem for f in HERE.glob("*.html")]: build(n)
