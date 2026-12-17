@@ -73,25 +73,24 @@ No pixel font. The pixels belong to Pebble and the scenery, which keeps them spe
 
 A small chubby sea otter with a kelp sash and a grey pebble. Pixel art in the style of a 2D platformer.
 
-| State | When | Frames | Speed |
-|---|---|---|---|
-| `idle` | Open, nothing happening | 4 | 3 fps |
-| `walk` | Moving between places, website | 4 | 8 fps |
-| `wave` | First launch, greeting | 4 | 6 fps |
-| `sleep` | Rest, longer than a minute | 4 | 2 fps |
-| `float` | On the waterline: hero, timers | 4 | 2 fps |
-| `music` | Audio playing | 4 | Follows the beat, about 4 fps |
-| `working` | Agent thinking or working | 4 | 6 fps |
-| `waiting` | Something needs you | 4 | 3 fps |
-| `celebrate` | Timer or agent finished | 4 | 8 fps, plays once |
-| `dance` | Beside the record while it plays | 4 | 5 fps |
-| `dj` | Music section of the website | 4 | 6 fps |
-| `catch` | A file lands in the Pouch | 4 | 5 fps |
-| `swim` | Follows you down the website | 4 | 8 fps |
+Pebble's moves were filmed with Gemini's video model on a magenta ground, then cut into pixel-perfect sheets. Each has 8 to 16 frames.
+
+| Move | When |
+|---|---|
+| `idle` | Open, nothing happening |
+| `wave` | Something needs you, a timer ends, a file arrives, a greeting |
+| `phones`, then `dance` | A song starts: Pebble puts the headphones on, then dances while it plays |
+| `groove` | An agent finishes, or sound plays without a song |
+| `work` | An agent is working |
+| `nap`, then `sleep` | Rest |
+| `float` | On the waterline: timers, welcome, landing page |
+| `swim` | Landing page |
+
+In a pill Pebble pops up from below the edge, and hops when something good happens.
 
 **Rules**
 
-- Scale by whole numbers only, with nearest-neighbour sampling. Never stretch. The one rotation allowed is a tilt of up to 22° while swimming.
+- Keep every art pixel the same whole number of screen pixels, with nearest-neighbour sampling. Never stretch. The one rotation allowed is a tilt of up to 22° while swimming.
 - Pebble moves in steps. The interface around it moves smoothly. Do not mix the two.
 - Pebble never carries information alone. There is always a word or icon beside it.
 - Stops on a still frame in the Still level or with reduced motion.
@@ -100,7 +99,7 @@ A small chubby sea otter with a kelp sash and a grey pebble. Pixel art in the st
 
 **Day and night:** `cove_clear` and `night_cove` share one composition, so fading between them makes night fall. On the website, clicking the sun does it.
 
-Files: [`assets/`](assets/README.md). Art was generated with Gemini and cut into frames by [`tooling/slice_sprites.py`](tooling/slice_sprites.py). Say so in the public repository too.
+Files: [`assets/`](assets/README.md). Art was generated with Gemini and cut into frames by [`tooling/video_sprites.py`](tooling/video_sprites.py). Say so in the public repository too.
 
 ## Voice
 
@@ -149,30 +148,31 @@ Tabs: **Now**, **Pouch**, **Time**, **Agents**, **Home**. Opens on whichever tab
 
 | Screen | Layout | Key detail |
 |---|---|---|
-| **Now** | Record player, title, seek bar, controls. Lyrics and Pebble on the side. | See the record player below |
+| **Now** | Sleeve and record, source, title, seek bar, controls. Lyrics and Pebble on the side. | See the music view below |
 | **Pouch** | Files and copies in one row of tiles, filters above | Tiles lean toward the pointer while dragging; the row opens a gap |
 | **Time** | Large Martian Mono countdown, presets, running timers | Progress is the waterline: the panel drains as time passes |
 | **Agents** | One row per agent: state, summary, time | The waiting agent expands with its question and buttons |
 | **Home** | Clock, weather, to-dos | Arranging widgets comes later |
 
-### The record player
+### The music view
 
-The playing song is a record. Its label is the album cover.
+Music arrives from anywhere: Spotify, YouTube Music in a browser, a podcast, a live stream, a game. The view starts from what people recognise at a glance, which is the cover.
 
-- **One object.** The small record in the pill travels and grows into the big one. It is never swapped.
-- **It has weight.** Pause and it slows to a stop. Play and it takes a moment to reach speed.
-- **The tonearm tells the time.** It lifts on pause and moves towards the label as the song plays.
-- **Scratch it.** Drag the record and it follows your hand.
-- **Skipping** slides the old record out and the next one in, in the direction you pressed.
-- The light on the vinyl stays still while the record turns. That is what makes it look real.
+- **One object.** The small cover in the pill travels and grows into the big one. It is never swapped.
+- **The panel takes the colour of the cover.** A blurred, darkened copy of it glows from the bottom edge up, and the visualizer uses its strongest colour.
+- **A record slides out from behind the sleeve** while music plays, and back in for a pause or a skip. Drag it and the song follows your hand. The light on the vinyl stays still while it turns.
+- **Videos are wide** and have no record. **Long things**, such as podcasts and films, get 10 seconds back and 30 forward in place of skip. **Live things** say so and have no seek bar.
+- **Click the cover** to go to the player. With several players open, one button switches between them.
+- **The sound button** opens a slider for everything and one for each program that makes sound. With sound but no song, that is the whole view.
+- Between two songs browsers say nothing is playing, and offer their own logo as a cover. Kelp waits for the real one.
 
 | Visualizer | What the sound does |
 |---|---|
-| **Ring** (default) | Gold ticks stand up around the record |
-| **Tide** | Loud parts lift a water level across the panel |
-| **Kelp** | Each stalk is one band of sound. Stalks stay short under the buttons so they remain readable. |
+| **Tide** (default) | Two soft swells in the cover's colour rise along the bottom |
+| **Ring** | Rays stand up around the rim of the record |
+| **Kelp** | Painted kelp grows from the bottom edge and sways. It stays short under the buttons. |
 
-In Light the record turns and the visualizer rests. In Still nothing moves, and the progress bar carries the position.
+In Light the visualizer and the record rest while the island is closed. In Still nothing moves, and the progress bar carries the position.
 
 ### Agent question
 
@@ -240,7 +240,7 @@ The page is a descent. You start in the fog above the water, cross the waterline
 |---|---|---|---|---|
 | 1 | Surface | **Hero** | "Keep your day afloat." One line, download button, source link. Letters bob on the swell, Pebble floats at the waterline. | Click the sun for night. Click Pebble. |
 | 2 | −4 m | **What it is** | The four sizes, shown as one shape changing | Pick a size, or watch it cycle |
-| 3 | −8 m | **Music** | A very large record over swaying kelp, DJ Pebble | Play the tune, scratch the record, change visualizer |
+| 3 | −8 m | **Music** | The app's own music view, with four kinds of source | Play, seek, switch source, change visualizer |
 | 4 | −12 m | **Pouch** | Files and copies on the darkest ground | Drag a file onto the island; Pebble catches it |
 | 5 | −16 m | **Agents** | The question moment, full width | Answer the question; Pebble celebrates |
 | 6 | −24 m | **Time** | The section itself drains as a demo timer runs | Pick 5, 25 or 50. Move through the water to make waves. |
@@ -269,14 +269,14 @@ No invented reviews, user counts or logos.
 
 ## Motion on the page
 
-- **Pebble makes the whole trip.** One otter swims from section to section as you scroll and takes up a job in each: floating, dancing at the decks, catching paper, asking for an answer, sleeping.
+- **Each section has its own Pebble**, standing on something that belongs there: floating on the water, dancing at the record, waiting with a question, asleep on the sea floor. An earlier version had one otter follow the scroll. It drifted off its marks and felt restless.
 - **Crossing the waterline** is the one big moment. The surface line passes up the screen, and the palette changes from light to dark with it.
 - No cards fading in on scroll, no hijacked scrolling, no parallax on text.
 - With reduced motion nothing drifts, the record is still and Pebble is simply there in each section. Every control still works.
 
 ## Build and weight
 
-Astro with plain CSS and small islands of script. Targets: under 900 KB on first load, largest paint under 1.8 s on a mid-range laptop, no layout shift. Scenes ship as small indexed PNGs scaled up by the browser, which is why pixel art is cheap here.
+Plain HTML, CSS and one script, put together by [`site/build.py`](site/build.py). Scrolling is smoothed with Lenis. 946 KB without the installer. A scroll through the whole page measured 7.0 ms for the middle frame and 7.5 ms for the slowest 1% at 144 Hz.
 
 ---
 

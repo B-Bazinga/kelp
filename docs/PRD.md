@@ -239,22 +239,24 @@ These are missing from WinFloat's public material. The first five are the ones I
 
 ## 7. Performance budget
 
-Measured on 15 December 2026 on one PC: Ryzen 7 6800H, 16 threads, 1920 × 1080 at 125% and 144 Hz, release build, on a desktop that was not on screen. CPU is a share of the whole processor. These are single-machine figures, not yet a public benchmark, and nothing measures them automatically yet.
+Measured on 17 December 2026 on one PC: Ryzen 7 6800H, 16 threads, 1920 × 1080 at 125% and 144 Hz, release build, installed and in normal use with other programs open. CPU is a share of the whole processor. These are single-machine figures, not yet a public benchmark, and nothing measures them automatically yet.
 
 | Measure | Target | Measured |
 |---|---|---|
-| Memory at Rest | 35 MB private working set or less | **6.5 MB**, 70 seconds after a fresh start |
-| Memory after heavy use | 80 MB or less | **21 MB** after 36 openings of all five tabs and three of settings |
-| CPU at Rest | 0.1% or less | **0.0%** over 60 seconds |
-| CPU, pill with music playing | none set | 0.2% |
-| CPU, open panel with music playing | none set | 1.6 to 3% |
-| Drawing one frame | under 6.9 ms, the time 144 Hz allows | **0.4 to 1.9 ms** typical, 3.1 ms for the slowest 1% |
-| Start to visible | 400 ms or less | **about 90 ms**, 450 ms at worst |
+| Memory at Rest | 35 MB private working set or less | **10 MB**, 45 seconds after a fresh start |
+| Memory after heavy use | 80 MB or less | **about 21 MB** after 150 openings of all five tabs, and no longer growing. 31 MB with music, covers and the open panel |
+| CPU at Rest | 0.1% or less | **0.00 to 0.01%** |
+| CPU, pill with music playing | none set | 0.4% |
+| CPU, open panel with music playing | none set | **1.5%**, was 2.8% before drawing moved to one thread |
+| Drawing one frame | under 6.9 ms, the time 144 Hz allows | **0.2 to 2.8 ms** typical at 125%, 3.7 ms for the slowest 1%. At 200%: up to 5.7 ms, and 6.6 ms |
+| Start to visible | 400 ms or less | **about 200 ms**, 1.1 s at worst |
 | Installer | 15 MB or less | **2.5 MB** |
 
 Frames reaching the screen on time (PresentMon) and click to first frame have not been measured.
 
-**Where to save more:** Windows' software renderer wakes one thread per processor for every frame, which is most of the cost of the open music panel. Steady motion is therefore drawn at 60 to 90 frames a second and only transitions and drags at the full rate. Giving Direct2D a renderer limited to one thread is the next thing to try.
+**How drawing stays cheap.** Direct2D's usual software target wakes one thread per processor for every frame. Kelp gives it a Direct3D 11 software device that may not start threads, so each frame is drawn on one thread for about half the processor time. Loading Direct3D costs about 0.1 s at start. Steady motion is drawn at 48 to 60 frames a second, in whole steps of the screen's rate, and only openings, transitions and drags run at the full rate. The record is drawn only where it shows beside the sleeve.
+
+**Being gentle with Windows.** Asking Windows' media service too often can jam it for every program: an early build did that on 17 December 2026 when a browser tab with music closed. Kelp now listens to each player once, reads at most four times a second, gives up on any answer after two seconds, and reconnects by itself if the service restarts. Eight players killed one after another, and a browser tab closed while paused, left the service's thread count flat.
 
 Three levels of motion: **Full**, **Light**, **Still**. On battery Kelp uses Light unless told otherwise. Still removes all movement and follows the Windows "Animation effects" setting.
 

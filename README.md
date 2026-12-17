@@ -29,8 +29,8 @@ Click the island, or press `Alt+Shift+K`. `Ctrl+1` to `Ctrl+5` switch tabs and `
 
 | Tab | What is there |
 |---|---|
-| **Now** | The song as a record you can scratch, three visualizers, lyrics if you turn them on |
-| **Pouch** | Files dropped on the island, and clipboard history if you turn it on |
+| **Now** | Whatever is playing, from Spotify, a browser or any other player: cover, controls and a record you can scratch. Three visualizers, lyrics if you turn them on, and a volume slider for every app that makes sound |
+| **Pouch** | Files dropped on the island, and clipboard history (on from the start; turn it off under **Settings, Pouch**) |
 | **Time** | Focus rounds, countdowns, stopwatches and alarms. Type `25m tea` or `at 17:30` |
 | **Agents** | What your coding agents are doing, and their questions |
 | **Home** | Clock, weather, to-dos |
