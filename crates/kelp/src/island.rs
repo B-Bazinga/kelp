@@ -17,9 +17,10 @@ pub const TAB_HOME: usize = 4;
 pub const TAB_SHOT: usize = 5;
 pub const TAB_NOTES: usize = 6;
 pub const TABS: usize = 7;
-/// The tabs from left to right. Notifications sit on the other side, behind the bell.
-pub const ORDER: [usize; TABS] = [0, TAB_POUCH, TAB_SHOT, TAB_TIME, TAB_AGENTS, TAB_HOME, TAB_NOTES];
-pub fn seat(tab: usize) -> usize { ORDER.iter().position(|t| *t == tab).unwrap_or(0) }
+/// The tabs that can change places, in the order `settings::TABS` names them. Notifications sit on the other side, behind the bell.
+pub const MOVABLE: [usize; TABS - 1] = [0, TAB_POUCH, TAB_SHOT, TAB_TIME, TAB_AGENTS, TAB_HOME];
+/// A tab on its way to another place.
+pub struct Haul { pub tab: usize, /** Its left side when it was taken hold of. */ pub from: f32, pub moved: bool }
 /// Follows the hand closely while the island is carried.
 const HAND: Feel = Feel { k: 1400.0, z: 1.0 };
 const DETAIL: Style = Style::new(Font::Text, 12.0);
@@ -38,24 +39,28 @@ pub struct Isle {
     view: usize, fade: [f32; 8], w: Spring, h: Spring, r: Spring, pub openk: Spring, sat: Spring, hover_at: Option<f64>, away_at: Option<f64>,
     pub viz: usize, vz: [Spring; 3], pub rec: Record, /** Where the needle rests, as a share of the record. */ arm: Spring, pub stage: Option<Stage>, pub grain: f32, /** The sleeve: its middle, width, height and corner. It travels between pill and panel. */ dx: Spring, dy: Spring, ds: Spring, dh: Spring, dr: Spring, forest: Forest, song: String, swap: Option<f64>, pub dir: f32, cover: Option<Arc<Art>>, old: Option<Arc<Art>>, mixed: f32, song_at: f64, pub accent: Colour, tint: Colour, acts: HashMap<&'static str, Act>, pub mixer: bool, pub voice_at: usize, pub loud: Option<f32>, pub scrub: Option<(i64, f64)>, pub grab: Option<f32>, pub line: Spring,
     /** Where the middle and the top are, in screen pixels. */ mx: Spring, my: Spring, /** 0 while it hangs from the edge, 1 once it floats. */ free: Spring, /** Where it was taken hold of. */ pub carry: Option<(f32, f32)>, carried: bool, pub leaving: Option<f64>, pub pick: Option<usize>, pub to_find: bool, pub note_at: usize, pub flash: f64, pub seen: u64, detail: String,
-    tabs: [f32; TABS], tabx: [Spring; TABS], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
+    /** The tabs from left to right. */ pub order: [usize; TABS - 1], pub haul: Option<Haul>, tabs: [f32; TABS], tabx: [Spring; TABS], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
     words: [String; 8], clocks: String,
     pub filter: usize, pub find: String, pub scroll: Spring, pub copied: Option<(u64, f64)>, pub said: Option<(String, f64)>, pub typing: String, pub typo: bool, pub todo: String, pub todo_at: usize,
     pub agent: Option<String>, pub new_agent: bool, pub which: usize, pub folder: String, pub task: String, pub trouble: String, pub reply: String, /** The process each agent runs in. */ pub owners: HashMap<String, u32>, pub windows: HashMap<String, (isize, Vec<u32>)>, pub read_at: Spring, pub list_at: usize, pub muted: Option<bool>,
 }
 impl Isle {
-    pub fn new(viz: kelp_core::settings::Viz) -> Isle {
-        let s = |x, f| Spring::new(x, f); let viz = viz as usize; let mut vz = [s(0.0, SETTLE); 3]; vz[viz].jump(1.0); let mut fade = [0.0; 8]; fade[REST] = 1.0;
+    pub fn new(set: &kelp_core::settings::Settings) -> Isle {
+        let s = |x, f| Spring::new(x, f); let viz = set.viz as usize; let mut vz = [s(0.0, SETTLE); 3]; vz[viz].jump(1.0); let mut fade = [0.0; 8]; fade[REST] = 1.0;
         Isle { open: false, by_hover: false, by_key: false, tab: TAB_HOME, opened_at: -9.0, asked_at: -9.0, answered: None, caught: -9.0, open_after_catch: false, cheer: -9.0, view: REST, fade, w: s(60.0, SURFACE), h: s(0.0, SURFACE), r: s(15.0, SURFACE), openk: s(0.0, SETTLE), sat: s(0.0, SETTLE), hover_at: None, away_at: None,
             viz, vz, rec: Record::default(), arm: s(1.18, SETTLE), stage: None, grain: 0.8, dx: s(-74.0, SURFACE), dy: s(19.0, SURFACE), ds: s(0.0, SURFACE), dh: s(0.0, SURFACE), dr: s(8.0, SURFACE), forest: Forest::default(), song: String::new(), swap: None, dir: 1.0, cover: None, old: None, mixed: 1.0, song_at: -9.0, accent: GOLD, tint: MINT, acts: HashMap::new(), mixer: false, voice_at: 0, loud: None, scrub: None, grab: None, line: s(0.0, SURFACE),
             mx: s(0.0, SURFACE), my: s(0.0, SURFACE), free: s(0.0, SETTLE), carry: None, carried: false, leaving: None, pick: None, to_find: false, note_at: 0, flash: -9.0, seen: 0, detail: String::new(),
-            tabs: [0.0; TABS], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); TABS], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
+            order: set.order().map(|i| MOVABLE[i]), haul: None, tabs: [0.0; TABS], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); TABS], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
             filter: 0, find: String::new(), scroll: s(0.0, SETTLE), copied: None, said: None, typing: String::new(), typo: false, todo: String::new(), todo_at: 0, agent: None, new_agent: false, which: 0, folder: std::env::var("KELP_TEST_FOLDER").unwrap_or_default(), task: String::new(), trouble: String::new(), reply: String::new(), owners: HashMap::new(), windows: HashMap::new(), read_at: s(0.0, SETTLE), list_at: 0, muted: None }
     }
     pub fn show(&mut self, tab: usize, t: f64) { if !self.open { self.open = true; self.opened_at = t; self.tabs = [0.0; TABS]; self.tabs[tab] = 1.0; for x in &mut self.tabx { x.jump(0.0); } self.tab = tab; self.by_key = false; self.agent = None; self.new_agent = false; self.mixer = false; self.read_at.jump(0.0); } else { self.turn(tab); } }
     /// Puts it somewhere at once.
     pub fn settle(&mut self, a: Anchor) { self.mx.jump(a.mid); self.my.jump(a.top); self.free.jump(a.free as u8 as f32); }
-    pub fn turn(&mut self, tab: usize) { if tab == self.tab { return; } self.leaving = None; if tab != TAB_POUCH { self.pick = None; } let d = if seat(tab) > seat(self.tab) { 1.0 } else { -1.0 }; self.tabx[self.tab].aim(-18.0 * d); self.tabx[tab].jump(26.0 * d).aim(0.0); self.tab = tab; self.answered = None; }
+    /// Where a tab sits, counted from the left.
+    pub fn seat(&self, tab: usize) -> usize { self.order.iter().position(|t| *t == tab).unwrap_or(TABS - 1) }
+    /// Puts a tab in another seat. The ones in between make room.
+    pub fn reseat(&mut self, tab: usize, to: usize) -> bool { let from = self.seat(tab); if from == to || from.max(to) >= self.order.len() { return false; } if from < to { self.order[from..=to].rotate_left(1); } else { self.order[to..=from].rotate_right(1); } true }
+    pub fn turn(&mut self, tab: usize) { if tab == self.tab { return; } self.leaving = None; if tab != TAB_POUCH { self.pick = None; } let d = if self.seat(tab) > self.seat(self.tab) { 1.0 } else { -1.0 }; self.tabx[self.tab].aim(-18.0 * d); self.tabx[tab].jump(26.0 * d).aim(0.0); self.tab = tab; self.answered = None; }
     pub fn splash(&mut self, x: f32, f: f32) { for i in -5i32..=5 { let k = (x / 8.0).round() as i32 + i; if (0..86).contains(&k) { self.seav[k as usize] += f * (1.0 - i.abs() as f32 / 6.0); } } }
     fn rnd(&mut self) -> f32 { self.seed = self.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345); ((self.seed >> 8) & 0xFFFF) as f32 / 65_536.0 }
     pub fn bubbles(&mut self, x: f32, n: usize) { for _ in 0..n { let b = Bubble { x: x + (self.rnd() - 0.5) * 110.0, y: 220.0 + self.rnd() * 24.0, r: 1.5 + self.rnd() * 4.0, v: 45.0 + self.rnd() * 80.0, p: self.rnd() * 6.0 }; self.bub.push(b); } }
@@ -206,7 +211,7 @@ impl Kelp {
     }
     fn keys(&mut self, ui: &mut Ui) {
         if !self.isle.open { return; } if ui.i.key(Key::Escape) { if self.isle.new_agent { self.isle.new_agent = false; } else { self.shut(true); } return; }
-        for c in ui.i.text.clone().chars() { if let Some(n) = c.to_digit(10).filter(|n| (1..=TABS as u32).contains(n)) { self.isle.turn(ORDER[n as usize - 1]); ui.animate(); } else if c == ' ' && self.isle.tab == 0 && ui.m.focus.is_none() { self.toggle_music(); } }
+        for c in ui.i.text.clone().chars() { if let Some(n) = c.to_digit(10).filter(|n| (1..=TABS as u32).contains(n)) { let to = self.isle.order.get(n as usize - 1).copied().unwrap_or(TAB_NOTES); self.isle.turn(to); ui.animate(); } else if c == ' ' && self.isle.tab == 0 && ui.m.focus.is_none() { self.toggle_music(); } }
     }
 
     // ---------------------------------------------------------------- the record in its sleeve

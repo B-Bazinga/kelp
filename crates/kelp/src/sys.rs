@@ -42,11 +42,14 @@ fn twelve() -> bool { thread_local!(static T: bool = text(HKEY_CURRENT_USER, w!(
 // ---------------------------------------------------------------- registry
 pub fn text(root: HKEY, path: PCWSTR, name: PCWSTR) -> Option<String> { unsafe { let mut n = 0u32; RegGetValueW(root, path, name, RRF_RT_REG_SZ, None, None, Some(&mut n)).ok().ok()?; let mut b = vec![0u16; n as usize / 2]; RegGetValueW(root, path, name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)).ok().ok()?; Some(String::from_utf16_lossy(&b).trim_end_matches('\0').to_string()) } }
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-pub fn starts_with_windows() -> bool { text(HKEY_CURRENT_USER, RUN, w!("Kelp")).is_some() }
+/// Where Windows remembers what was switched off under Startup apps, in Task Manager or Windows Settings. An odd first byte means off.
+const ALLOWED: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
+fn switched_off() -> bool { unsafe { let mut b = [0u8; 12]; let mut n = b.len() as u32; RegGetValueW(HKEY_CURRENT_USER, ALLOWED, w!("Kelp"), RRF_RT_REG_BINARY, None, Some(b.as_mut_ptr() as _), Some(&mut n)).is_ok() && b[0] & 1 == 1 } }
+pub fn starts_with_windows() -> bool { text(HKEY_CURRENT_USER, RUN, w!("Kelp")).is_some() && !switched_off() }
 pub fn start_with_windows(on: bool) {
     if hands_off() { return; }
     unsafe {
-        if on { let v = HSTRING::from(format!("\"{}\" --quiet", std::env::current_exe().unwrap_or_default().display())); let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("Kelp"), REG_SZ.0, Some(v.as_ptr() as _), (v.len() as u32 + 1) * 2); }
+        if on { let v = HSTRING::from(format!("\"{}\" --quiet", std::env::current_exe().unwrap_or_default().display())); let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("Kelp"), REG_SZ.0, Some(v.as_ptr() as _), (v.len() as u32 + 1) * 2); if switched_off() { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, ALLOWED, w!("Kelp")); } }
         else { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("Kelp")); }
     }
 }

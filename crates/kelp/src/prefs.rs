@@ -17,7 +17,7 @@ pub const AGENTS: usize = 6;
 
 #[derive(Default)]
 pub struct Prefs {
-    pub page: usize, scroll: Option<Spring>, tall: f32, pub city: String, pub city_bad: bool, pub looking: bool, /** The shortcut that is being chosen. */ pub keys: Option<usize>, sure: bool, change: Option<Change>, scene: Option<Scene>, rec: Record, forest: Forest, startup: Option<bool>, linked: Option<[bool; 3]>, done: String,
+    pub page: usize, scroll: Option<Spring>, tall: f32, pub city: String, pub city_bad: bool, pub looking: bool, /** The shortcut that is being chosen. */ pub keys: Option<usize>, sure: bool, change: Option<Change>, scene: Option<Scene>, rec: Record, forest: Forest, pub startup: Option<bool>, linked: Option<[bool; 3]>, done: String,
 }
 struct Change { agent: Agent, path: PathBuf, before: String, after: String, lines: Vec<(bool, String)>, adding: bool }
 
@@ -90,6 +90,7 @@ impl Kelp {
         let mut y = 104.0; let start = *self.prefs.startup.get_or_insert_with(sys::starts_with_windows); let mut hit = false;
         if row(ui, X, R, y, "Start with Windows", "Kelp runs quietly in the background. Closing this window does not stop it.", false, |ui, y| ui.toggle(id("startup"), "Start with Windows", R - 58.0, y - 17.0, start)) { self.prefs.startup = Some(!start); if !self.demo { sys::start_with_windows(!start); } } y += 78.0;
         let at = if self.set.spot.is_some() { 3 } else { self.set.place as usize }; if let Some(n) = row(ui, X, R, y, "Where it hangs", if at == 3 { "It stays where you dragged it." } else { "Or drag the island to any place on your screens." }, true, |ui, y| ui.segment(id("place"), "Place", &["Left", "Centre", "Right"], R, y - 23.0, at)) { self.set.place = [Place::Left, Place::Centre, Place::Right][n]; self.set.spot = None; self.place(); hit = true; } y += 78.0;
+        let own = self.set.order() != [0, 1, 2, 3, 4, 5]; if row(ui, X, R, y, "Order of the tabs", if own { "Your own. Drag the icons in the open island to change it." } else { "Drag the icons in the open island to change it." }, true, |ui, y| own && ui.button(id("tabs back"), "Put back", R - 108.0, y - 21.0, 108.0, 42.0, FOG, INK, LABEL)) { self.set.set_order([0, 1, 2, 3, 4, 5]); hit = true; } y += 78.0;
         if row(ui, X, R, y, "Open when the pointer rests on it", "Otherwise Kelp opens with a click.", true, |ui, y| ui.toggle(id("hover"), "Open on hover", R - 58.0, y - 17.0, self.set.open_on_hover)) { self.set.open_on_hover ^= true; hit = true; } y += 78.0;
         if row(ui, X, R, y, "Hide for full-screen apps", "Games, films and presentations get the whole screen.", true, |ui, y| ui.toggle(id("full"), "Hide in full screen", R - 58.0, y - 17.0, self.set.hide_in_fullscreen)) { self.set.hide_in_fullscreen ^= true; hit = true; } y += 78.0;
         if row(ui, X, R, y, "Sounds", "A soft chime when a timer ends or an agent needs you.", true, |ui, y| ui.toggle(id("sounds"), "Sounds", R - 58.0, y - 17.0, self.set.sounds)) { self.set.sounds ^= true; hit = true; if self.set.sounds && !self.demo { sys::chime(); } } y += 78.0;
@@ -104,7 +105,7 @@ impl Kelp {
         }
         if let Some(i) = pick { if self.prefs.keys.take() == Some(i) { self.bind(); } else { self.prefs.keys = Some(i); self.unbind(); } }
         if row(ui, X, R, y, "Paste what I pick", "Enter in the Pouch also pastes into the program you came from.", true, |ui, y| ui.toggle(id("paste"), "Paste what I pick", R - 58.0, y - 17.0, self.set.paste_on_pick)) { self.set.paste_on_pick ^= true; self.changed(); } y += 92.0;
-        ui.p.text(X, y, "In the open island", HEAD, INK); y += 30.0; for (a, b) in [("1 to 7", "go to a tab"), ("Space", "play and pause, or take the photo"), ("Esc", "close it")] { ui.p.round(X, y - 4.0, 110.0, 34.0, 11.0, FOG); ui.p.text(X + 14.0, y + 13.0, a, Style::new(Font::Time, 12.5), INK); ui.p.text(X + 126.0, y + 13.0, b, NOTE, MOSS); y += 42.0; } y + 20.0
+        ui.p.text(X, y, "In the open island", HEAD, INK); y += 30.0; for (a, b) in [("1 to 7", "go to a tab, counted from the left"), ("Space", "play and pause, or take the photo"), ("Esc", "close it")] { ui.p.round(X, y - 4.0, 110.0, 34.0, 11.0, FOG); ui.p.text(X + 14.0, y + 13.0, a, Style::new(Font::Time, 12.5), INK); ui.p.text(X + 126.0, y + 13.0, b, NOTE, MOSS); y += 42.0; } y + 20.0
     }
     /// Waits for a new shortcut.
     fn catch_keys(&mut self, ui: &mut Ui) {

@@ -21,12 +21,13 @@ export const pages = (Get: () => ReactNode, Copy: (p: { text: string }) => React
     id: 'start', group: 'Start here', title: 'Getting started', lead: 'From the download to your first open island, in about a minute.', move: 'idle', first: 'wave', then: 'wave', parts: [
       { id: 'install', title: 'Install Kelp', body: <><Steps>{[<><p>Download the installer and open it.</p><Get /></>, <p>Windows may say it does not know the app, because Kelp is new and not signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</p>, <p>Press <b>Install</b>. It takes a second or two and needs no administrator rights.</p>]}</Steps></> },
       { id: 'find', title: 'Find the island', body: <><p>Look at the top of your screen. The small black shape with Pebble asleep in it is Kelp. Click it to open it, or press <K k="Alt+Shift+K" /> from anywhere.</p><Shot n="doc_rest" h={250} alt="The resting island at the top of the screen: Pebble asleep beside the time." /></> },
-      { id: 'startup', title: 'It starts by itself', body: <p>Kelp starts with Windows and stays in the background from then on. You never have to open it by hand. To change that, turn off <b>Start with Windows</b> in Settings, General.</p> },
+      { id: 'startup', title: 'It starts by itself', body: <p>Kelp starts with Windows and stays in the background from then on. You never have to open it by hand. To change that, turn off <b>Start with Windows</b> in Settings, General, or in the menu you get when you right-click Pebble’s icon next to the clock.</p> },
     ],
   },
   {
     id: 'move', group: 'Start here', title: 'Move, hide and quit', lead: 'The island can hang anywhere, keep out of the way, or leave for the day.', move: 'swim', parts: [
       { id: 'drag', title: 'Put it somewhere else', body: <><p>Press on the island and drag. It follows your hand to any place on any screen and stays there.</p><Shot n="doc_free" h={250} alt="The island as a free pill, away from the top edge." /><ul><li>Bring it close to the top edge and it hangs itself up again. Near the middle it finds the exact centre.</li><li>While it is open, drag it by an empty part of the top bar.</li><li>Settings, General has fixed places too: left, centre and right.</li></ul></> },
+      { id: 'tabs', title: 'Put the tabs in your order', body: <><p>Open the island and drag an icon in the top bar to the left or right. The others step aside, and the new order stays.</p><ul><li>The keys <K k="1" /> to <K k="6" /> follow your order, counted from the left.</li><li>Without a mouse: choose a tab with <K k="Tab" />, then press <K k="Shift+←" /> or <K k="Shift+→" />.</li><li><b>Put back</b> in Settings, General returns to the usual order.</li></ul></> },
       { id: 'hide', title: 'Keep it out of the way', body: <p>Kelp hides by itself for full-screen games, films and presentations. The switch is called <b>Hide for full-screen apps</b>, in Settings, General.</p> },
       { id: 'quit', title: 'Quit Kelp', body: <><p>Open the island, press the power button at the top right, then <b>Quit Kelp</b>.</p><p>The same choice is at the bottom left of Settings, and in the menu you get when you right-click the island or Pebble’s icon next to the clock.</p></> },
     ],
@@ -76,7 +77,7 @@ export const pages = (Get: () => ReactNode, Copy: (p: { text: string }) => React
   {
     id: 'keys', group: 'Look it up', title: 'Shortcuts', lead: 'Three keys work anywhere. The rest work while the island is open.', move: 'idle', first: 'wave', then: 'wave', parts: [
       { id: 'anywhere', title: 'Anywhere in Windows', body: <><Rows head={['Press', 'To']} rows={[[<K k="Alt+Shift+K" />, 'Open or close the island'], [<K k="Alt+Shift+V" />, 'Open the Pouch, ready to pick from'], [<K k="Alt+Shift+S" />, 'Take a screenshot']]} /><p>To change one, open Settings, Shortcuts, click it and press the keys you want.</p></> },
-      { id: 'open', title: 'While the island is open', body: <Rows head={['Press', 'To']} rows={[[<><K k="1" /> to <K k="7" /></>, 'Go to a tab'], [<K k="Space" />, 'Play and pause, or take the photo'], [<K k="Esc" />, 'Close the island']]} /> },
+      { id: 'open', title: 'While the island is open', body: <Rows head={['Press', 'To']} rows={[[<><K k="1" /> to <K k="7" /></>, 'Go to a tab, counted from the left'], [<><K k="Shift+←" /> <K k="Shift+→" /></>, 'Move the chosen tab'], [<K k="Space" />, 'Play and pause, or take the photo'], [<K k="Esc" />, 'Close the island']]} /> },
       { id: 'in-pouch', title: 'In the Pouch', body: <Rows head={['Press', 'To']} rows={[[<><K k="←" /> <K k="→" /></>, 'Choose'], [<K k="Enter" />, 'Paste it into the program you came from'], ['Any letter', 'Search']]} /> },
     ],
   },

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { REPO } from './config';
-import { mix, view } from './engine';
-import { Icon } from './Icon';
+import { GithubStars, GithubStarsIcon, GithubStarsLogo, GithubStarsNumber, GithubStarsParticles } from '@animate-ui/react/primitives/github-stars';
+import { StarIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { GITHUB, REPO } from './config';
 
 // One number for the whole page. It is asked for when the page opens, every five minutes while it is being looked at, and when somebody
 // comes back to the tab, most likely from pressing the star. GitHub allows 60 questions an hour, so the answer is shared between tabs.
@@ -11,19 +12,26 @@ const keep = (s: Seen) => { seen = s; told.forEach(f => f(s.n)); };
 const recall = () => { try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Seen | null; if (s && s.at > seen.at) keep(s); } catch { /* storage is off */ } };
 async function ask(age: number) {
   recall(); if (asking || document.hidden || Date.now() - seen.at < age) return; asking = true; let n = seen.n;
-  try { const r = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { Accept: 'application/vnd.github+json' } }); if (r.ok) n = ((await r.json()) as { stargazers_count: number }).stargazers_count; else if (r.status === 404) n = null; } catch { /* no connection: keep the last number */ }
+  // A repository that is not public yet has no stars.
+  try { const r = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { Accept: 'application/vnd.github+json' } }); if (r.ok) n = ((await r.json()) as { stargazers_count: number }).stargazers_count; else if (r.status === 404) n = 0; } catch { /* no connection: keep the last number */ }
   asking = false; keep({ n, at: Date.now() }); try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch { /* storage is off */ }
 }
 function listen() { if (started) return; started = true; ask(FRESH); setInterval(() => ask(FRESH), 60_000); document.addEventListener('visibilitychange', () => ask(30_000)); addEventListener('storage', e => { if (e.key === KEY) recall(); }); }
 
-export const short = (n: number) => (n < 1000 ? String(n) : (n / 1000).toFixed(n < 10_000 ? 1 : 0).replace('.0', '') + 'k');
-/** The star count next to the GitHub logo. It counts up to the number, and the star turns when there is a new one. Without a number it just says Star. */
-export function StarCount({ s }: { s: number }) {
-  const [n, set] = useState<number | null>(null), [shown, show] = useState(0), from = useRef(0);
-  useEffect(() => { const f = (v: number | null) => set(v); told.add(f); listen(); f(seen.n); return () => { told.delete(f); }; }, []);
-  useEffect(() => {
-    if (n === null) return; const a = from.current, t0 = performance.now(); if (view.still || a === n) { from.current = n; return show(n); } let id = 0;
-    const step = (now: number) => { const u = Math.min(1, (now - t0) / 900), v = Math.round(mix(a, n, 1 - (1 - u) ** 4)); from.current = v; show(v); if (u < 1) id = requestAnimationFrame(step); }; id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
-  }, [n]);
-  return <span className="stars"><i key={n ?? 'none'} className={n === null ? '' : 'turn'}><Icon n="star-fill" s={s} /></i>{n === null ? 'Star' : <><b>{short(shown)}</b><span className="sr">{n === 1 ? 'star' : 'stars'}</span></>}</span>;
+const Star = (p: Omit<ComponentProps<typeof HugeiconsIcon>, 'icon'>) => <HugeiconsIcon icon={StarIcon} strokeWidth={2} size={18} {...p} />;
+/** The GitHub Stars Button from Animate UI (animate-ui.com): the number rolls up, the star fills with it and sparks fly once it is full. The colours are in styles.css. */
+export function StarButton({ big }: { big?: boolean }) {
+  const [n, set] = useState<number | null>(null);
+  useEffect(() => { told.add(set); listen(); set(seen.n); return () => { told.delete(set); }; }, []);
+  const on = n !== null && n > 0;
+  // The key starts it afresh when the number arrives, so it counts from zero.
+  return (
+    <GithubStars key={String(on)} asChild value={n ?? 0}>
+      <a className={big ? 'ghstars big' : 'ghstars'} href={GITHUB} target="_blank" rel="noreferrer noopener" aria-label={n === null ? 'Kelp on GitHub' : `Kelp on GitHub, ${n} ${n === 1 ? 'star' : 'stars'}`}>
+        <GithubStarsLogo />
+        {n !== null && <GithubStarsNumber className="n" />}
+        {on ? <GithubStarsParticles className="spark"><GithubStarsIcon icon={Star} className="s" color="var(--gold)" /></GithubStarsParticles> : <Star className="s" aria-hidden="true" />}
+      </a>
+    </GithubStars>
+  );
 }

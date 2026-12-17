@@ -52,11 +52,11 @@ kbd{display:inline-block;padding:3px 8px 4px;border-radius:7px;background:var(--
 #nav a{color:inherit;text-decoration:none;transition:color .15s}#nav nav{display:flex;align-items:center;gap:22px}
 #nav .brand{display:flex;align-items:center;gap:7px;font:800 21px/1 var(--sign);height:52px}
 .head{display:block;overflow:hidden;width:46px;height:42px;align-self:flex-end}.head .otter{margin-left:calc(50% - var(--c)*1px)}
-#nav .gh{display:flex;align-items:center;gap:8px}
-.stars{position:relative;display:inline-flex;align-items:center;gap:5px;font:500 13px/1 var(--time);letter-spacing:-.02em;color:var(--foam)}.stars i{display:grid;color:var(--gold)}.stars b{font-weight:500;font-variant-numeric:tabular-nums}.stars .turn{animation:turn .9s var(--bob)}@keyframes turn{from{transform:rotate(-144deg) scale(.4)}}
-#nav .stars{height:28px;padding:0 10px 0 8px;border-radius:10px;background:var(--slate-3);transition:background-color .2s}
+.ghstars{position:relative;display:inline-flex;flex:none;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 12px;border-radius:12px;background:var(--foam);color:var(--ink)!important;font:600 14px/1 var(--text);white-space:nowrap;text-decoration:none;visibility:visible!important;transition:background-color .2s}.ghstars>svg:first-child{width:17px;height:17px;flex:none}
+.ghstars .n{font-variant-numeric:tabular-nums}.ghstars .s{display:block;width:18px;height:18px;flex:none;fill:#b9c6bb;stroke:#b9c6bb}.ghstars .s path{stroke:inherit}.ghstars .spark{color:var(--gold)}
+.ghstars.big{height:42px;margin-top:20px;padding:0 16px;font-size:15px}.ghstars.big>svg:first-child{width:20px;height:20px}
 #nav .get{display:flex;align-items:center;gap:7px;height:36px;padding:0 15px 0 12px;border-radius:18px;background:var(--garibaldi);color:var(--ink);font-weight:700;transition:background-color .2s,transform .35s var(--bob)}#nav .get:active{transform:scale(.96)}
-@media(hover:hover){#nav nav a:hover,#nav .brand:hover{color:var(--gold)}#nav .gh:hover .stars{background:#31403c}#nav .get:hover{background:#ff7240}}
+@media(hover:hover){#nav nav a:hover,#nav .brand:hover{color:var(--gold)}.ghstars:hover{background:#fff}#nav .get:hover{background:#ff7240}}
 #nav .side{position:absolute;left:50%;top:5px;height:42px;min-width:42px;padding:0 15px 0 9px;border-radius:21px;background:var(--slate);color:var(--foam);font-size:14px;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:8px;visibility:hidden;transform-origin:0 50%;will-change:transform}
 #nav .side img{width:26px;height:26px;border-radius:50%;object-fit:cover}#nav .side .bars{height:16px}#nav .side .bars i{width:3px;height:16px}
 #nav .side b{font-weight:600}#nav .side .num{font-size:13px;font-weight:500}#nav .side em{width:9px;height:9px;border-radius:5px;background:var(--garibaldi);transition:background-color .3s}#nav .side em.ok{background:var(--mint)}
@@ -165,8 +165,7 @@ dd{font:800 clamp(38px,4vw,60px)/1 var(--sign);letter-spacing:-.03em}dt{margin-t
 footer{background:var(--slate);padding:64px 0 56px;color:var(--mist);font-size:16px}footer .w{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr));gap:40px}
 footer .me .head{width:70px;height:74px}footer .head .otter{width:calc(var(--w)*1.25px);height:calc(var(--h)*1.25px);margin-left:calc(50% - var(--c)*1.25px)}footer .me>b{display:block;margin-top:12px;font:800 28px/1 var(--sign);color:var(--foam)}footer .me p{margin-top:10px}
 footer h3{font:700 16px/1.4 var(--text);color:var(--foam);margin-bottom:8px}footer a{color:inherit;text-decoration:none}footer h3~a{display:block;padding:5px 0;transition:color .15s}
-.star{white-space:nowrap;display:inline-flex;align-items:center;gap:9px;height:42px;margin-top:20px;padding:0 16px 0 13px;border-radius:14px;background:var(--slate-3);color:var(--foam)!important;font-weight:600;transition:background-color .2s}.star .stars{height:24px;padding-left:11px;border-left:2px solid rgb(244 248 241/.15)}
-@media(hover:hover){footer h3~a:hover{color:var(--gold)}.star:hover{background:#31403c}}
+@media(hover:hover){footer h3~a:hover{color:var(--gold)}}
 
 @media(max-width:1120px){#nav .side b{display:none}#nav .side{padding:0 9px}#nav .side svg[viewBox="0 0 44 44"]{margin:0 -9px}}
 @media(max-width:960px){

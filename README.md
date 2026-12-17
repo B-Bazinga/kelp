@@ -25,7 +25,7 @@ To remove Kelp, use **Installed apps** in Windows settings. It takes its own lin
 
 ## Use
 
-Click the island, or press `Alt+Shift+K`. `1` to `7` switch tabs and `Esc` closes it. Right-click the tray icon for the rest.
+Click the island, or press `Alt+Shift+K`. `1` to `7` switch tabs and `Esc` closes it. Drag the icons in the open island to put the tabs in your own order. Right-click the tray icon for the rest.
 
 | Tab | What is there |
 |---|---|

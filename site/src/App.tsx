@@ -5,7 +5,7 @@ import { loaded, useTick, view, warm } from './engine';
 import { Icon } from './Icon';
 import { Music } from './Music';
 import { Nav } from './Nav';
-import { StarCount } from './stars';
+import { StarButton } from './stars';
 import { Otter } from './Otter';
 import { Pouch } from './Pouch';
 import { Sizes } from './Sizes';
@@ -34,7 +34,7 @@ const DOCS: [string, string][] = [['start', 'Getting started'], ['music', 'Music
 /** `here` is the page of the guide this stands on, if it is one. */
 export function Footer({ here, home: h = '' }: { here?: string; home?: string }) {
   const to = (id: string) => (here ? way(here, id) : id === 'start' ? 'docs/' : `docs/${id}/`);
-  return <footer><div className="w"><div className="me"><span className="head"><Otter move="idle" then="wave" hops /></span><b>Kelp</b><p>Your day, held at the top of the screen.</p><a className="star" href={GITHUB}><Icon n="github-logo-fill" s={20} />Star on GitHub<StarCount s={14} /></a></div>
+  return <footer><div className="w"><div className="me"><span className="head"><Otter move="idle" then="wave" hops /></span><b>Kelp</b><p>Your day, held at the top of the screen.</p><StarButton big /></div>
     <div><h3>Docs</h3>{DOCS.map(([id, n]) => <a key={id} href={to(id)}>{n}</a>)}</div><div><h3>More help</h3>{HELP.map(([id, n]) => <a key={id} href={to(id)}>{n}</a>)}</div>
     <div><h3>Kelp</h3><a href={h + SETUP} download>Download</a><a href={h + '#light'}>Performance</a><a href={GITHUB}>Source code</a><a href={GITHUB + '/issues'}>Report a problem</a></div></div></footer>;
 }

@@ -1,6 +1,6 @@
 //! The open island: a bar of tabs and five panels, 680 by 236.
 use kelp_core::settings::Theme;
-use crate::{acp, app::{Kelp, Todo}, clip, cam::Cam, island::{seat, OPEN_H, ORDER, TABS, TAB_AGENTS, TAB_HOME, TAB_NOTES, TAB_POUCH, TAB_SHOT, TAB_TIME}, media::{Do, Voice}, net, prefs, snip, sys};
+use crate::{acp, app::{Kelp, Todo}, clip, cam::Cam, island::{Haul, MOVABLE, OPEN_H, TABS, TAB_AGENTS, TAB_HOME, TAB_NOTES, TAB_POUCH, TAB_SHOT, TAB_TIME}, media::{Do, Voice}, net, prefs, snip, sys};
 use kelp_core::{agents::{Agent, Session, State}, ago, clock, lyrics, pouch::{Filter, Item, Kind as What, FILTERS}, short, spring::{clamp01, NUDGE, SETTLE, SURFACE}, timers::Kind};
 use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{SLIDE, SPEED}, sprites, stage::GROUND, theme::*, ui::{id, id_n, Cursor, Role, BODY, STRONG}, Font, Key, Style, Ui};
 
@@ -19,12 +19,27 @@ pub fn open(k: &mut Kelp, ui: &mut Ui, b: &[f32]) {
 }
 
 fn bar(k: &mut Kelp, ui: &mut Ui) {
-    let face = |t: usize| -> (&'static Icon, &str) { match t { 0 => (&icons::MUSIC_NOTES, "Now"), TAB_POUCH => (&icons::TOTE, "Pouch"), TAB_SHOT => (&icons::CAMERA, "Camera and screenshots"), TAB_TIME => (&icons::TIMER, "Time"), TAB_AGENTS => (&icons::TERMINAL_WINDOW, "Agents"), _ => (&icons::SQUARES_FOUR, "Home") } }; let i = id("tabs"); let to = seat(k.isle.tab.min(TAB_SHOT)) as f32 * 44.0; let here = ui.spring(i, 2, (k.isle.tab != TAB_NOTES) as u8 as f32, SETTLE);
-    let was = ui.spring(i, 0, to, SURFACE); let last = ui.spring(i, 1, to, SETTLE); let grow = (was - last).abs().min(14.0); ui.p.round(20.0 + was - grow / 2.0, 6.0, 40.0 + grow, 32.0, 11.0, SLATE_3.a(here));
-    for (n, t) in ORDER.into_iter().take(TABS - 1).enumerate() {
-        let (icon, label) = face(t); let x = 20.0 + n as f32 * 44.0; let one = id_n("tab", t as u64); let r = ui.hit_as(one, Role::Tab, label, "", Some(t == k.isle.tab), x, 6.0, 40.0, 32.0); let on = ui.spring(one, 0, (t == k.isle.tab || r.hover) as u8 as f32, SETTLE); let s = ui.spring(one, 1, if r.down { 0.86 } else { 1.0 }, NUDGE);
-        ui.p.icon(icon, x + 20.0, 22.0, 17.0 * s, MIST.mix(FOAM, on)); ui.outline(r, x, 6.0, 40.0, 32.0, 11.0); if r.click { k.isle.turn(t); ui.animate(); }
+    let face = |t: usize| -> (&'static Icon, &str) { match t { 0 => (&icons::MUSIC_NOTES, "Now"), TAB_POUCH => (&icons::TOTE, "Pouch"), TAB_SHOT => (&icons::CAMERA, "Camera and screenshots"), TAB_TIME => (&icons::TIMER, "Time"), TAB_AGENTS => (&icons::TERMINAL_WINDOW, "Agents"), _ => (&icons::SQUARES_FOUR, "Home") } };
+    // Taking hold of a tab and dragging it gives it another place. The others step aside while it is still in the hand.
+    let left = |n: usize| 20.0 + n as f32 * 44.0; let last_seat = left(TABS - 2); let mut seen = [(0, 0.0, 0.0, 0.0, kelp_ui::ui::Hit::default()); TABS - 1]; let mut held = false;
+    for (n, t) in k.isle.order.into_iter().enumerate() {
+        let (_, label) = face(t); let one = id_n("tab", t as u64); let hauled = k.isle.haul.as_ref().is_some_and(|h| h.tab == t); let mut x = if hauled { ui.spring(one, 2, left(n), SURFACE) } else { ui.spring(one, 2, left(n), SETTLE) };
+        let r = ui.hit_as(one, Role::Tab, label, "", Some(t == k.isle.tab), x, 6.0, 40.0, 32.0);
+        if let Some((dx, _)) = r.drag { if dx.abs() > 6.0 && k.isle.haul.is_none() { k.isle.haul = Some(Haul { tab: t, from: x, moved: false }); k.isle.leaving = None; } }
+        if let (Some((dx, _)), Some(h)) = (r.drag, k.isle.haul.as_ref().filter(|h| h.tab == t)) {
+            held = true; x = (h.from + dx).clamp(left(0) - 6.0, last_seat + 6.0); ui.jump(one, 2, x, SURFACE); let to = (((x - 20.0) / 44.0).round().max(0.0) as usize).min(TABS - 2); if k.isle.reseat(t, to) { if let Some(h) = &mut k.isle.haul { h.moved = true; } ui.animate(); }
+        }
+        if r.click && k.isle.haul.is_none() { k.isle.turn(t); ui.animate(); }
+        if r.focus && ui.i.shift { let to = if ui.i.key(kelp_ui::ui::Key::Left) { n.checked_sub(1) } else if ui.i.key(kelp_ui::ui::Key::Right) { Some(n + 1) } else { None }; if let Some(to) = to { if k.isle.reseat(t, to) { k.isle.haul = Some(Haul { tab: t, from: x, moved: true }); ui.animate(); } } }
+        let on = ui.spring(one, 0, (t == k.isle.tab || r.hover) as u8 as f32, SETTLE); let s = ui.spring(one, 1, if hauled && r.down { 1.16 } else if r.down { 0.86 } else { 1.0 }, NUDGE); seen[n] = (t, x, on, s, r);
     }
+    if !held { k.drop_tab(); }
+    let i = id("tabs"); let here = ui.spring(i, 2, (k.isle.tab != TAB_NOTES) as u8 as f32, SETTLE); let lifted = k.isle.haul.as_ref().map(|h| h.tab);
+    if let Some(x) = seen.iter().find(|s| s.0 == k.isle.tab && lifted == Some(s.0)).map(|s| s.1) { ui.jump(i, 0, x, SURFACE); ui.jump(i, 1, x, SETTLE); }
+    let to = if lifted == Some(k.isle.tab) { seen.iter().find(|s| s.0 == k.isle.tab).map_or(20.0, |s| s.1) } else { left(k.isle.seat(if k.isle.tab == TAB_NOTES { MOVABLE[TABS - 2] } else { k.isle.tab })) };
+    let was = ui.spring(i, 0, to, SURFACE); let last = ui.spring(i, 1, to, SETTLE); let grow = (was - last).abs().min(14.0); ui.p.round(was - grow / 2.0, 6.0, 40.0 + grow, 32.0, 11.0, SLATE_3.a(here));
+    // The one in the hand is drawn last, above the others.
+    for up in [false, true] { for &(t, x, on, s, r) in seen.iter().filter(|s| (lifted == Some(s.0)) == up) { if up && t != k.isle.tab { ui.p.round(x, 6.0, 40.0, 32.0, 11.0, SLATE_3); } ui.p.icon(face(t).0, x + 20.0, 22.0, 17.0 * s, MIST.mix(FOAM, if up { 1.0 } else { on })); ui.outline(r, x, 6.0, 40.0, 32.0, 11.0); } }
     if k.isle.leaving.is_some_and(|l| l < ui.t) { k.isle.leaving = None; }
     if let Some(l) = k.isle.leaving {
         ui.later((l - ui.t) as f32 + 0.01); ui.p.text(462.0, 22.0, "Stop Kelp until you open it again?", SMALL.right().max(180.0), FOAM); if ui.button(id("quit"), "Quit Kelp", 474.0, 7.0, 92.0, 30.0, CORAL, INK, STRONG) && !k.demo { k.quit(); } if ui.button(id("stay"), "Stay", 572.0, 7.0, 68.0, 30.0, SLATE_3, FOAM, STRONG) { k.isle.leaving = None; }

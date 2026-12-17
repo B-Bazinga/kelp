@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { GITHUB, SETUP } from './config';
+import { SETUP } from './config';
 import { art, clamp, Spring, useTick, view } from './engine';
 import { Icon } from './Icon';
 import { Island, type Shape } from './Island';
 import { live } from './live';
 import { Otter } from './Otter';
-import { StarCount } from './stars';
+import { StarButton } from './stars';
 
 type Mode = '' | 'music' | 'agents' | 'time';
 /** The page's own island. It stays put and readable; what a section is doing waits beside it, as in the app. */
@@ -43,7 +43,7 @@ export function Nav({ docs = 'docs/', home = '' }: { /** The way to the guide. *
           <nav>
             <a className="x" href={home + '#music'}>Music</a><a className="x" href={home + '#pouch'}>Pouch</a><a className="x" href={home + '#agents'}>Agents</a>
             <a href={docs}>Docs</a>
-            <a className="gh" href={GITHUB} aria-label="Kelp on GitHub"><Icon n="github-logo-fill" s={20} /><StarCount s={13} /></a>
+            <StarButton />
           </nav>
           <a className="get" href={home + SETUP} download aria-label="Download for Windows"><Icon n="download-simple-bold" s={17} /><span>Download</span></a>
         </div>

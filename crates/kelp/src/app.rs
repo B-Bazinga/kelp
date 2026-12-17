@@ -1,5 +1,5 @@
 //! What Kelp knows and what it does about it. Drawing lives in island.rs and prefs.rs.
-use crate::{acp::{self, Live, Said}, bus::{Bus, Event, Reply, Weather}, cam::Cam, clip, island::{Isle, Pose, CX, H, TAB_AGENTS, TAB_HOME, TAB_POUCH, TAB_SHOT, TAB_TIME, W}, media::{Do, Ear, Media, Player, Voice}, net, notes::{From, Note}, prefs::{self, Prefs}, snip::{self, Snip}, sys};
+use crate::{acp::{self, Live, Said}, bus::{Bus, Event, Reply, Weather}, cam::Cam, clip, island::{MOVABLE, Isle, Pose, CX, H, TAB_AGENTS, TAB_HOME, TAB_POUCH, TAB_SHOT, TAB_TIME, W}, media::{Do, Ear, Media, Player, Voice}, net, notes::{From, Note}, prefs::{self, Prefs}, snip::{self, Snip}, sys};
 use kelp_core::{acp::Happened, activity::{choose, Activity}, agents::{self, After, Agent, Agents, State}, lyrics::Line, pouch::{Item, Pouch}, settings::{self, Motion, Place, Settings}, sound::BANDS, timers::{self, Kind, Timers, Typed}};
 use kelp_ui::{host::{self, defer, App, Name, Spec}, Ui};
 use serde::{Deserialize, Serialize};
@@ -47,14 +47,14 @@ impl Kelp {
         let (bus, rx) = Bus::new(); let set = sys::read("settings.json").map(|b| Settings::parse(&String::from_utf8_lossy(&b))).unwrap_or_default(); let mut pouch = clip::load(); if pouch.expire(sys::now(), set.clipboard_days) { clip::save(&pouch); }
         let today = sys::local().day(); let mut todos: Vec<Todo> = load("todos.json"); todos.retain(|t| !t.done || t.day == today);
         let mut k = Kelp { media: Media::start(bus.clone()), ear: Ear::new(), bus, rx, power: sys::power(), motion: Motion::Full, timers: load("timers.json"), pouch, no_thumb: HashSet::new(), agents: Agents::default(), replies: HashMap::new(), acps: vec![], next: 0, players: vec![], chosen: None, lyrics: Default::default(), music_until: 0.0, gone: None, voices: vec![], voices_at: -9.0, todos, weather: None, weather_at: -1e9, mic: None, usage: Default::default(), notice: None, queue: VecDeque::new(), notes: vec![], unread: 0, low: false, next_chime: 0.0, cam: None, cam_trouble: String::new(), snip: Snip::default(), logos: HashMap::new(), anchor: Anchor { mid: 0.0, top: 0.0, k: 1.0, s: RECT::default(), free: false }, paste_to: 0, explorer: 0,
-            isle: Isle::new(set.viz), prefs: Prefs::default(), full: false, drag: false, catch: false, back_to: 0, hold: false, hotkey_ok: [true; HOTKEYS], clipboard_paused: false, minute: 99, pouch_dirty: false, demo: false, set };
+            isle: Isle::new(&set), prefs: Prefs::default(), full: false, drag: false, catch: false, back_to: 0, hold: false, hotkey_ok: [true; HOTKEYS], clipboard_paused: false, minute: 99, pouch_dirty: false, demo: false, set };
         k.think_motion(); k
     }
     pub fn fresh(&mut self) -> u64 { self.next += 1; self.next }
 
     // ---------------------------------------------------------------- settings
     /// Saves and applies every change at once.
-    pub fn changed(&mut self) { if !self.demo { sys::write("settings.json", self.set.to_text().as_bytes()); } self.think_motion(); self.isle.viz = self.set.viz as usize; if !self.set.lyrics { self.lyrics = Default::default(); } else { self.ask_lyrics(); } if !self.set.weather { self.weather = None; } self.weather_at = -1e9; host::wake(ISLAND); host::wake(SETTINGS); }
+    pub fn changed(&mut self) { if !self.demo { sys::write("settings.json", self.set.to_text().as_bytes()); } self.think_motion(); self.isle.viz = self.set.viz as usize; self.isle.order = self.set.order().map(|i| MOVABLE[i]); if !self.set.lyrics { self.lyrics = Default::default(); } else { self.ask_lyrics(); } if !self.set.weather { self.weather = None; } self.weather_at = -1e9; host::wake(ISLAND); host::wake(SETTINGS); }
     fn think_motion(&mut self) { self.motion = if !sys::animations_on() { Motion::Still } else if (self.power.saver || self.power.percent.is_some() && !self.power.plugged) && self.set.motion != Motion::Still { self.set.motion_on_battery } else { self.set.motion }; }
     fn find_anchor(&self) -> Anchor {
         if let Some((x, y)) = self.set.spot { let (s, k) = host::screen_at(x, y + 8); return Anchor::at(x as f32, y as f32, s, k); }
@@ -85,7 +85,9 @@ impl Kelp {
         if !was { self.mic = if self.demo { Some(true) } else { sys::mic_muted() }; if self.set.weather { self.weather_check(t); } if self.demo { return; }
             let back = unsafe { GetForegroundWindow() }; self.back_to = back.0 as isize; defer(|| { if let Some(h) = host::hwnd(ISLAND) { front(h); } }); } host::wake(ISLAND);
     }
-    pub fn shut(&mut self, give_back: bool) { if !self.isle.open { return; } self.isle.open = false; self.isle.by_hover = false; self.isle.pick = None; self.isle.leaving = None; self.cam = None; if self.notice.as_ref().is_some_and(|n| n.alarm) { self.notice = None; } if give_back && self.back_to != 0 { let b = self.back_to; defer(move || unsafe { if host::hwnd(ISLAND) == Some(GetForegroundWindow()) { let _ = SetForegroundWindow(HWND(b as _)); } }); } host::wake(ISLAND); }
+    /// The tabs stay in the order they were left in.
+    pub fn drop_tab(&mut self) { if self.isle.haul.take().is_some_and(|h| h.moved) { let o = self.isle.order.map(|t| MOVABLE.iter().position(|m| *m == t).unwrap_or(0)); self.set.set_order(o); self.changed(); } }
+    pub fn shut(&mut self, give_back: bool) { if !self.isle.open { return; } self.drop_tab(); self.isle.open = false; self.isle.by_hover = false; self.isle.pick = None; self.isle.leaving = None; self.cam = None; if self.notice.as_ref().is_some_and(|n| n.alarm) { self.notice = None; } if give_back && self.back_to != 0 { let b = self.back_to; defer(move || unsafe { if host::hwnd(ISLAND) == Some(GetForegroundWindow()) { let _ = SetForegroundWindow(HWND(b as _)); } }); } host::wake(ISLAND); }
 /// Opens the Pouch ready to pick from with the arrow keys, like the clipboard history in Windows.
     pub fn pick(&mut self, t: f64) { if self.isle.open && self.isle.tab == TAB_POUCH && self.isle.pick.is_some() { return self.shut(true); } self.open(TAB_POUCH, t); if self.isle.open { self.isle.by_key = true; self.isle.pick = Some(0); self.isle.filter = 0; self.isle.find.clear(); self.isle.scroll.jump(0.0); self.isle.to_find = true; } }
     /// Copies something, goes back to the program that was in use, and pastes it there.
@@ -246,7 +248,7 @@ impl App for Kelp {
     fn frame(&mut self, win: Name, ui: &mut Ui) -> (f32, f32, f32, f32) { if win == ISLAND { self.island(ui) } else if win == snip::SNIP { self.snip_frame(ui); (0.0, 0.0, 0.0, 0.0) } else { self.prefs(win, ui); (0.0, 0.0, 0.0, 0.0) } }
     fn any(&mut self) -> &mut dyn std::any::Any { self }
     fn still(&self) -> bool { self.motion == Motion::Still }
-    fn closed(&mut self, win: Name) { if self.prefs.keys.take().is_some() { self.bind(); } if win == prefs::WELCOME { self.set.set_up = true; self.changed(); } defer(move || host::close(win)); }
+    fn closed(&mut self, win: Name) { self.prefs.startup = None; if self.prefs.keys.take().is_some() { self.bind(); } if win == prefs::WELCOME { self.set.set_up = true; self.changed(); } defer(move || host::close(win)); }
     fn message(&mut self, win: Name, h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
         if win == snip::SNIP && msg == WM_ACTIVATE && wp.0 & 0xFFFF == 0 { defer(|| host::close(snip::SNIP)); return None; } if win != ISLAND { return None; } let t = host::time(); if self.explorer != 0 && msg == self.explorer { sys::tray(h); return None; }
         match msg {
@@ -258,7 +260,7 @@ impl App for Kelp {
             WM_POWERBROADCAST => { self.power = sys::power(); self.think_motion(); self.battery(); self.check_timers(); host::wake(ISLAND); None }
             WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => { self.think_motion(); self.place(); None }
             WM_ENDSESSION => { self.save_now(); None }
-            sys::TRAY => { match lp.0 as u32 & 0xFFFF { WM_LBUTTONUP => { let b = self.best_tab(); self.open(b, t); } WM_RBUTTONUP => { let (paused, quiet) = (self.clipboard_paused, self.set.quiet); defer(move || { let m = sys::menu(h, &[("Open Kelp", false), ("Open the Pouch", false), ("Take a screenshot", false), ("Settings", false), ("", false), ("Quiet notifications", quiet), ("Pause clipboard history", paused), ("", false), ("Quit Kelp", false)]); with(move |k| match m { Some(0) => { let b = k.best_tab(); k.open(b, host::time()) } Some(1) => k.open(TAB_POUCH, host::time()), Some(2) => defer(|| snip::start(false)), Some(3) => defer(|| prefs::open()), Some(5) => { k.set.quiet ^= true; k.changed(); } Some(6) => k.clipboard_paused = !k.clipboard_paused, Some(8) => k.quit(), _ => {} }); }); } _ => {} } Some(0) }
+            sys::TRAY => { match lp.0 as u32 & 0xFFFF { WM_LBUTTONUP => { let b = self.best_tab(); self.open(b, t); } WM_RBUTTONUP => { let (paused, quiet) = (self.clipboard_paused, self.set.quiet); defer(move || { let starts = sys::starts_with_windows(); let m = sys::menu(h, &[("Open Kelp", false), ("Open the Pouch", false), ("Take a screenshot", false), ("Settings", false), ("", false), ("Quiet notifications", quiet), ("Pause clipboard history", paused), ("Start with Windows", starts), ("", false), ("Quit Kelp", false)]); with(move |k| match m { Some(0) => { let b = k.best_tab(); k.open(b, host::time()) } Some(1) => k.open(TAB_POUCH, host::time()), Some(2) => defer(|| snip::start(false)), Some(3) => defer(|| prefs::open()), Some(5) => { k.set.quiet ^= true; k.changed(); } Some(6) => k.clipboard_paused = !k.clipboard_paused, Some(7) => { if !k.demo { sys::start_with_windows(!starts); } k.prefs.startup = None; host::wake(SETTINGS); } Some(9) => k.quit(), _ => {} }); }); } _ => {} } Some(0) }
             _ => None,
         }
     }
