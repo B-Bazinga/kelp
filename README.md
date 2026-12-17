@@ -53,7 +53,7 @@ Kelp never approves anything by itself. If Kelp is closed, agents ask in the ter
 
 ### Widgets
 
-A widget is one JSON file that says what to draw. It cannot run code or read files. [widgets/FORMAT.md](widgets/FORMAT.md) is the whole format, and the library is the rest of that folder. To add one to the library, put its file there, run `python tooling/widgets.py`, and open a pull request.
+A widget is one JSON file that says what to draw. It cannot run code or read files. [widgets/FORMAT.md](widgets/FORMAT.md) is the whole format, and the library is the rest of that folder. To add one to the library, put its file there and open a pull request; **Send it to the library** on the website does that for you. GitHub checks it, and adds it to the index once it is merged. `python tooling/widgets.py` does the same on your PC.
 
 ## Privacy
 

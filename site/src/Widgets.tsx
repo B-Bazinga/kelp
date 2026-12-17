@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import INDEX from '../../widgets/index.json';
-import { GITHUB } from './config';
+import { GITHUB, REPO } from './config';
 import { pic, ready, useTick, view } from './engine';
 import { Icon } from './Icon';
 import { Island } from './Island';
 import { Otter, sheets } from './Otter';
 import { act, clockNow, draw, find, read, vars, type Draw, type Hit, type V, type Vars, type Widget } from './widget';
 
-const SHELF = INDEX.map(read), KINDS = ['All', ...new Set(SHELF.map(w => w.kind))], FIRST = 6;
+const SHELF = INDEX.map(read), FIRST = 6;
+/** What joined the library after this page was built. One that this page cannot read is left out. */
+const fresh = async () => { const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/widgets/index.json`); if (!r.ok) return []; const all: unknown = await r.json(); return (Array.isArray(all) ? all : []).slice(0, 500).flatMap(w => { try { return [read(w)]; } catch { return []; } }).filter(w => !SHELF.some(s => s.id === w.id)); };
 
 // The icons are only fetched once somebody comes near the library.
 let icons: Record<string, string> | null = null, asked = false; const paths = new Map<string, Path2D>(), waiting = new Set<() => void>();
@@ -51,8 +53,10 @@ function Card({ w, on, pick, small }: { w: Widget; on: boolean; pick: () => void
 
 /** The library. Every widget in it works right here, and so does one that somebody drops on the page. */
 export function Widgets() {
-  const [own, setOwn] = useState<Widget[]>([]), [on, setOn] = useState(SHELF.find(w => w.id === 'water') ?? SHELF[0]), [kind, setKind] = useState('All'), [all, setAll] = useState(false), [kept, setKept] = useState<Record<string, Vars>>({}), [note, setNote] = useState(''), [err, setErr] = useState(''), [over, setOver] = useState(false), [copied, setCopied] = useState(false), file = useRef<HTMLInputElement>(null), stage = useRef<HTMLDivElement>(null), timer = useRef(0);
-  const list = useMemo(() => SHELF.filter(w => kind === 'All' || w.kind === kind), [kind]), seen = kind === 'All' && !all ? list.slice(0, FIRST) : list, mine = own.includes(on), host = [...new Set(on.fetch.map(f => f.host))].join(' and ');
+  const [shelf, setShelf] = useState(SHELF), [own, setOwn] = useState<Widget[]>([]), [on, setOn] = useState(SHELF.find(w => w.id === 'water') ?? SHELF[0]), [kind, setKind] = useState('All'), [all, setAll] = useState(false), [kept, setKept] = useState<Record<string, Vars>>({}), [note, setNote] = useState(''), [err, setErr] = useState(''), [over, setOver] = useState(false), [copied, setCopied] = useState(false), file = useRef<HTMLInputElement>(null), stage = useRef<HTMLDivElement>(null), timer = useRef(0);
+  const list = useMemo(() => shelf.filter(w => kind === 'All' || w.kind === kind), [shelf, kind]), kinds = useMemo(() => ['All', ...new Set(shelf.map(w => w.kind).filter(Boolean))], [shelf]), seen = kind === 'All' && !all ? list.slice(0, FIRST) : list, mine = own.includes(on), host = [...new Set(on.fetch.map(f => f.host))].join(' and ');
+  // Asked only when somebody comes near this part of the page.
+  useEffect(() => { const o = new IntersectionObserver(e => { if (!e.some(x => x.isIntersecting)) return; o.disconnect(); fresh().then(n => { if (n.length) setShelf([...SHELF, ...n]); }, () => {}); }, { rootMargin: '600px' }); o.observe(stage.current!); return () => o.disconnect(); }, []);
   const tell = (t: string) => { setNote(t); clearTimeout(timer.current); timer.current = window.setTimeout(() => setNote(''), 3200); };
   const look = () => { const b = stage.current!.getBoundingClientRect(); if (b.top < 60 || b.top > innerHeight * 0.6) stage.current!.scrollIntoView({ behavior: view.still ? 'auto' : 'smooth', block: 'center' }); };
   const pick = (w: Widget) => { setOn(w); setNote(''); look(); };
@@ -62,7 +66,7 @@ export function Widgets() {
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) open(f); else { const t = e.dataTransfer.getData('text/plain'); if (t) take(t); } };
   const lesson = () => import('../../widgets/FORMAT.md?raw').then(m => navigator.clipboard.writeText(`${m.default}\n## Your task\n\nWrite one Kelp widget. Answer with the JSON object only. The widget: (write here what it should show)\n`)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2200); }, () => setErr('Your browser did not let the page copy.'));
   // GitHub opens its own page for a new file with the widget already in it. A long one is copied instead, because addresses have a limit.
-  const send = () => { const q = encodeURIComponent(on.source + '\n'), u = `${GITHUB}/new/main/widgets?filename=${on.id}.json`; if (q.length < 6000) window.open(`${u}&value=${q}`, '_blank', 'noopener,noreferrer'); else navigator.clipboard.writeText(on.source).then(() => { tell('It is long, so it was copied. Paste it on the page that opens.'); window.open(u, '_blank', 'noopener,noreferrer'); }, () => {}); };
+  const send = () => { const s = JSON.stringify({ ...JSON.parse(on.source), id: on.id }, null, 2) + '\n', q = encodeURIComponent(s), u = `${GITHUB}/new/main/widgets?filename=${on.id}.json`; if (q.length < 6000) window.open(`${u}&value=${q}`, '_blank', 'noopener,noreferrer'); else navigator.clipboard.writeText(s).then(() => { tell('It is long, so it was copied. Paste it on the page that opens.'); window.open(u, '_blank', 'noopener,noreferrer'); }, () => {}); };
   return (
     <section id="widgets"><div className="w">
       <div className="top"><h2>Pick a widget,<br />or make one</h2><p className="lead">Each one is a tab in your island. Try them here first: they work the same way on your desktop.</p></div>
@@ -70,7 +74,7 @@ export function Widgets() {
         <div className="fit"><Island w={680} h={236} r={32}><div className="bar">{BAR.map(n => <span key={n}><Glyph n={n} s={17} /></span>)}<span key={on.id} className="on new"><Glyph n={on.icon} s={17} /></span><span className="dim"><Glyph n="plus" s={13} /></span></div><Face key={on.id} w={on} top={48} tall={236} live kept={kept[on.id]} change={change} say={tell} /></Island></div>
         <div className="info"><div><h3>{on.name}</h3><p>{on.about}</p><p className="small">{host ? `Shows example numbers here. In Kelp it asks ${host}.` : 'It stays on your PC and asks nobody.'}</p></div><div className="do"><button className="btn go" onClick={() => save(on)}><Icon n="download-simple-bold" s={18} />Download</button>{mine && <button className="btn line" onClick={send}>Send it to the library</button>}<p aria-live="polite">{note || (mine ? 'Yours, and only in this browser so far.' : on.by ? `By ${on.by}` : '')}</p></div></div>
       </div>
-      <div className="kinds" role="group" aria-label="Kinds of widgets">{KINDS.map(k => <button key={k} aria-pressed={k === kind} onClick={() => setKind(k)}>{k}</button>)}</div>
+      <div className="kinds" role="group" aria-label="Kinds of widgets">{kinds.map(k => <button key={k} aria-pressed={k === kind} onClick={() => setKind(k)}>{k}</button>)}</div>
       <ul className="shelf">{own.map(w => <Card key={'own' + w.id} w={w} on={w === on} pick={() => pick(w)} small="You brought this one. It is gone when you close the page." />)}{seen.map(w => <Card key={w.id} w={w} on={w === on} pick={() => pick(w)} />)}</ul>
       {seen.length < list.length && <button className="btn line more" onClick={() => setAll(true)}>Show all {list.length}</button>}
       <div className={'bring' + (over ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={drop}>

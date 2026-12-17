@@ -126,8 +126,8 @@ mod tests {
         use windows::Win32::System::StationsAndDesktops::*; let home = std::env::temp_dir().join("kelp-clip-test"); std::env::set_var("KELP_HOME", &home);
         std::thread::spawn(move || unsafe {
             let s = CreateWindowStationW(None, 0, 0x37F, None).unwrap(); SetProcessWindowStation(s).unwrap(); let d = CreateDesktopW(w!("kelp"), None, None, DESKTOP_CONTROL_FLAGS(0), 0x1FF, None).unwrap(); SetThreadDesktop(d).unwrap();
-            // Windows gives every unnamed station of one sign-in the same name. If a browser's sandbox made it first, its clipboard is shut to us, and the real one stays out of bounds.
-            if OpenClipboard(None).is_err() && GetOpenClipboardWindow().is_err() { eprintln!("NOT CHECKED: another program owns the spare clipboard"); return; } let _ = CloseClipboard(); host::init();
+            // Windows can refuse even this clipboard for a while, as it did with the screen off. Nobody holds it then, so waiting does not help, and the one in use stays out of bounds.
+            if OpenClipboard(None).is_err() && GetOpenClipboardWindow().is_err() { eprintln!("NOT CHECKED: Windows refuses the spare clipboard just now. Run this again with the screen on and unlocked."); return; } let _ = CloseClipboard(); host::init();
             host::open("island", host::Spec { title: "test", w: 10.0, h: 10.0, layered: true, origin: (0, 0), scale: 1.0, caption: 0.0, cover: false }, false); let h = host::hwnd("island").unwrap(); let again = |i: &Item| { assert!(copy(i), "{i:?}"); assert!(read(h, &[]).is_none(), "Kelp must not record its own copy"); OURS.with(|o| o.set(0)); read(h, &[]).unwrap() };
             let t = Item { kind: Kind::Text, text: "mooring \u{1F9A6} 日本".into(), ..Default::default() }; assert_eq!(again(&t).text, t.text);
             let f = Item { kind: Kind::Files, files: vec![std::env::current_exe().unwrap().to_string_lossy().into_owned()], ..Default::default() }; let r = again(&f); assert_eq!((r.kind, r.files), (Kind::Files, f.files));

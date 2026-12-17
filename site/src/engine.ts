@@ -26,10 +26,10 @@ export function start() {
 }
 export const scrollTo = (y: number) => lenis ? lenis.scrollTo(y, { duration: 1.1 }) : scrollTo_(y); const scrollTo_ = (y: number) => window.scrollTo({ top: y });
 
-/** Runs `tick` for an element while it is on screen. */
+/** Runs `tick` for an element while it is on screen. React empties the ref a moment before it ends the effect, so the ref is asked each time. */
 export function useTick(ref: RefObject<HTMLElement | null>, tick: Part['tick'], fit?: Part['fit']) {
   const fns = useRef({ tick, fit }); fns.current = { tick, fit };
-  useEffect(() => { start(); const el = ref.current; if (!el) return; const p: Part = { el, tick: (a, b) => fns.current.tick(a, b), fit: b => fns.current.fit?.(b), top: 0, h: 0, on: false }; parts.add(p); measure(p); return () => { parts.delete(p); }; }, [ref]);
+  useEffect(() => { start(); const el = ref.current; if (!el) return; const p: Part = { el, tick: (a, b) => { if (ref.current) fns.current.tick(a, b); }, fit: b => { if (ref.current) fns.current.fit?.(b); }, top: 0, h: 0, on: false }; parts.add(p); measure(p); return () => { parts.delete(p); }; }, [ref]);
 }
 
 // ---------------------------------------------------------------- pictures

@@ -1,0 +1,31 @@
+# Checks every widget that is sent in, and adds it to the library once it is merged.
+name: Widgets
+on:
+  pull_request: { paths: ['widgets/**', 'site/src/widget.ts', 'site/check-widgets.mjs', 'tooling/widgets.py'] }
+  push: { branches: [main], paths: ['widgets/**'] }
+permissions: { contents: read }
+concurrency: { group: 'widgets-${{ github.ref }}' }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: python3 tooling/widgets.py
+      - run: node site/check-widgets.mjs
+  # Only after a merge: saves the index that the app and the page read.
+  add:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', AT: 'repos/${{ github.repository }}/contents/widgets/index.json' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tooling/widgets.py
+      - run: |
+          if git diff --quiet -- widgets/index.json; then exit 0; fi
+          base64 -w0 widgets/index.json > index.b64
+          jq -n --rawfile content index.b64 --arg sha "$(git rev-parse HEAD:widgets/index.json)" '{message: "Add to the widget library", branch: "main", $content, $sha}' > body.json
+          gh api -X PUT "$AT" --input body.json --silent

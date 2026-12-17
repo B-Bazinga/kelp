@@ -20,6 +20,8 @@ A widget is one JSON file that says what to draw. It cannot run code, read files
 }
 ```
 
+`kind` is `Fun`, `Health`, `Time`, `Nature`, `Useful` or `Coding`. `id` is small letters, digits and dashes, and the file in the library has the same name.
+
 ## The parts
 
 | Part | What it is |
