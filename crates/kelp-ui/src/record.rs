@@ -9,20 +9,30 @@ impl Default for Record { fn default() -> Self { Record { angle: 0.0, rate: Spri
 /// Radians per second at full speed: 33 and a third turns a minute.
 pub const SPEED: f32 = 200.0 * PI / 180.0;
 /// How far the middle of the record moves when it is fully out, as a share of the sleeve.
-pub const SLIDE: f32 = 0.42;
+pub const SLIDE: f32 = 0.46;
 
 impl Record {
     pub fn step(&mut self, dt: f32, playing: bool) { if !self.held { self.rate.aim(playing as u8 as f32).step(dt); self.angle = (self.angle + self.rate.x * dt * SPEED) % TAU; } self.out.step(dt); }
     pub fn moving(&self) -> bool { !(self.rate.still() && self.out.still()) || self.held }
-    pub fn draw(&self, p: &mut Painter, cover: Option<&Pic>, x: f32, y: f32, size: f32) {
+    pub fn draw(&self, p: &mut Painter, cover: Option<&Pic>, x: f32, y: f32, size: f32) { self.pressed(p, cover, x, y, size, None); }
+    /// The same, pressed in a colour of its own.
+    pub fn pressed(&self, p: &mut Painter, cover: Option<&Pic>, x: f32, y: f32, size: f32, wax: Option<Colour>) {
         let r = size / 2.0; let px = (size * p.scale).ceil().min(340.0) as u32;
         let (Some(disc), Some(light)) = (p.pic(key(("disc", px)), || decode(sprites::DISC, px)), p.pic(key("light"), || decode(sprites::LIGHT, 170))) else { return };
-        p.save(); p.translate(x, y); p.save(); p.rotate(self.angle); p.disc(&disc, r);
+        p.save(); p.translate(x, y); p.save(); p.rotate(self.angle); p.disc(&disc, r); if let Some(c) = wax { p.circle(0.0, 0.0, r * 0.665, r * 0.61, c.a(0.12)); p.circle(0.0, 0.0, r * 0.975, r * 0.03, c.a(0.35)); p.circle(0.0, 0.0, r * 0.40, r * 0.05, c.a(0.5)); }
         match cover { Some(c) => p.disc(c, r * 0.35), None => { p.dot(0.0, 0.0, r * 0.35, FOREST_2); p.dot(r * 0.2, 0.0, r * 0.06, GOLD); } }
         p.restore(); p.circle(0.0, 0.0, r * 0.35, 1.0, Colour::hex(0).a(0.5));
         // The lamp stays where it is while the record turns under it.
         p.image(&light, (0.0, 0.0, light.w, light.h), (-r, -r, size, size), false); p.dot(0.0, 0.0, (r * 0.04).max(1.5), SLATE); p.restore();
     }
+}
+
+/// The arm that plays the record. `(x, y)` is the middle of a record of radius `r`, `q` how far from there the needle rests.
+pub fn arm(p: &mut Painter, x: f32, y: f32, r: f32, q: f32, lift: f32, c: Colour) {
+    let (px, py) = (x + r * 1.07, y - r * 1.0); let len = r * 1.27; let d = (px - x).hypot(py - y); let a = (y - py).atan2(x - px) - ((d * d + len * len - q * q) / (2.0 * d * len)).clamp(-1.0, 1.0).acos(); let (s, k) = a.sin_cos(); let at = |u: f32, side: f32| (px + k * u - s * side, py + s * u + k * side); let dark = Colour::hex(0);
+    let (bend, tip) = (at(len * 0.80, 0.0), at(len, r * 0.055)); let shade = |q: (f32, f32)| (q.0 + 1.5 + lift * 2.0, q.1 + 2.5 + lift * 3.0); p.line(shade(at(0.0, 0.0)), shade(bend), 3.0, dark.a(0.32)); p.line(shade(bend), shade(tip), 4.0, dark.a(0.32));
+    p.line(at(-r * 0.16, 0.0), at(-r * 0.05, 0.0), r * 0.13, MIST.mix(SLATE, 0.45)); p.line(at(0.0, 0.0), bend, 2.6, MIST.mix(FOAM, 0.35)); p.line(at(2.0, 0.6), at(len * 0.78, 0.6), 0.8, FOAM); p.line(bend, tip, 3.0, MIST.mix(FOAM, 0.35)); p.line(at(len * 0.90, r * 0.028), tip, r * 0.085, c);
+    p.dot(px, py, r * 0.105, SLATE_3.mix(MIST, 0.35)); p.dot(px, py, r * 0.065, FOAM.mix(MIST, 0.3)); p.dot(px, py, r * 0.025, SLATE);
 }
 
 /// Ring: the sound thrown off the rim of the record, on the side that shows.

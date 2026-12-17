@@ -1,7 +1,8 @@
 //! The island: its sizes, how it moves between them, and what each one shows.
+use kelp_core::settings::Theme;
 use crate::{app::{Anchor, Kelp}, media::{Art, Do}, panels, sys};
 use kelp_core::{activity::Activity, clock, settings::Motion, spring::{clamp01, Feel, Spring, DRIFT, SETTLE, SURFACE}, timers::Kind};
-use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{self, Forest, Record}, sprites::{self, Sheet}, theme::*, ui::{id, Cursor, Role, STRONG}, Font, Key, Style, Ui};
+use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{self, Forest, Record}, sprites::{self, Sheet}, stage::Stage, theme::*, ui::{id, Cursor, Role, STRONG}, Font, Key, Style, Ui};
 use std::{collections::HashMap, sync::Arc};
 
 /// The drawing area, and the line everything is centred on.
@@ -35,7 +36,7 @@ pub struct Bubble { x: f32, y: f32, r: f32, v: f32, p: f32 }
 pub struct Isle {
     pub open: bool, pub by_hover: bool, pub by_key: bool, pub tab: usize, pub opened_at: f64, pub asked_at: f64, pub answered: Option<(bool, f64)>, pub caught: f64, pub open_after_catch: bool, cheer: f64,
     view: usize, fade: [f32; 8], w: Spring, h: Spring, r: Spring, pub openk: Spring, sat: Spring, hover_at: Option<f64>, away_at: Option<f64>,
-    pub viz: usize, vz: [Spring; 3], pub rec: Record, /** The sleeve: its middle, width, height and corner. It travels between pill and panel. */ dx: Spring, dy: Spring, ds: Spring, dh: Spring, dr: Spring, forest: Forest, song: String, swap: Option<f64>, pub dir: f32, cover: Option<Arc<Art>>, old: Option<Arc<Art>>, mixed: f32, song_at: f64, pub accent: Colour, tint: Colour, acts: HashMap<&'static str, Act>, pub mixer: bool, pub voice_at: usize, pub loud: Option<f32>, pub scrub: Option<(i64, f64)>, pub grab: Option<f32>, pub line: Spring,
+    pub viz: usize, vz: [Spring; 3], pub rec: Record, /** Where the needle rests, as a share of the record. */ arm: Spring, pub stage: Option<Stage>, pub grain: f32, /** The sleeve: its middle, width, height and corner. It travels between pill and panel. */ dx: Spring, dy: Spring, ds: Spring, dh: Spring, dr: Spring, forest: Forest, song: String, swap: Option<f64>, pub dir: f32, cover: Option<Arc<Art>>, old: Option<Arc<Art>>, mixed: f32, song_at: f64, pub accent: Colour, tint: Colour, acts: HashMap<&'static str, Act>, pub mixer: bool, pub voice_at: usize, pub loud: Option<f32>, pub scrub: Option<(i64, f64)>, pub grab: Option<f32>, pub line: Spring,
     /** Where the middle and the top are, in screen pixels. */ mx: Spring, my: Spring, /** 0 while it hangs from the edge, 1 once it floats. */ free: Spring, /** Where it was taken hold of. */ pub carry: Option<(f32, f32)>, carried: bool, pub leaving: Option<f64>, pub pick: Option<usize>, pub to_find: bool, pub note_at: usize, pub flash: f64, pub seen: u64, detail: String,
     tabs: [f32; TABS], tabx: [Spring; TABS], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
     words: [String; 8], clocks: String,
@@ -46,7 +47,7 @@ impl Isle {
     pub fn new(viz: kelp_core::settings::Viz) -> Isle {
         let s = |x, f| Spring::new(x, f); let viz = viz as usize; let mut vz = [s(0.0, SETTLE); 3]; vz[viz].jump(1.0); let mut fade = [0.0; 8]; fade[REST] = 1.0;
         Isle { open: false, by_hover: false, by_key: false, tab: TAB_HOME, opened_at: -9.0, asked_at: -9.0, answered: None, caught: -9.0, open_after_catch: false, cheer: -9.0, view: REST, fade, w: s(60.0, SURFACE), h: s(0.0, SURFACE), r: s(15.0, SURFACE), openk: s(0.0, SETTLE), sat: s(0.0, SETTLE), hover_at: None, away_at: None,
-            viz, vz, rec: Record::default(), dx: s(-74.0, SURFACE), dy: s(19.0, SURFACE), ds: s(0.0, SURFACE), dh: s(0.0, SURFACE), dr: s(8.0, SURFACE), forest: Forest::default(), song: String::new(), swap: None, dir: 1.0, cover: None, old: None, mixed: 1.0, song_at: -9.0, accent: GOLD, tint: MINT, acts: HashMap::new(), mixer: false, voice_at: 0, loud: None, scrub: None, grab: None, line: s(0.0, SURFACE),
+            viz, vz, rec: Record::default(), arm: s(1.18, SETTLE), stage: None, grain: 0.8, dx: s(-74.0, SURFACE), dy: s(19.0, SURFACE), ds: s(0.0, SURFACE), dh: s(0.0, SURFACE), dr: s(8.0, SURFACE), forest: Forest::default(), song: String::new(), swap: None, dir: 1.0, cover: None, old: None, mixed: 1.0, song_at: -9.0, accent: GOLD, tint: MINT, acts: HashMap::new(), mixer: false, voice_at: 0, loud: None, scrub: None, grab: None, line: s(0.0, SURFACE),
             mx: s(0.0, SURFACE), my: s(0.0, SURFACE), free: s(0.0, SETTLE), carry: None, carried: false, leaving: None, pick: None, to_find: false, note_at: 0, flash: -9.0, seen: 0, detail: String::new(),
             tabs: [0.0; TABS], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); TABS], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
             filter: 0, find: String::new(), scroll: s(0.0, SETTLE), copied: None, said: None, typing: String::new(), typo: false, todo: String::new(), todo_at: 0, agent: None, new_agent: false, which: 0, folder: std::env::var("KELP_TEST_FOLDER").unwrap_or_default(), task: String::new(), trouble: String::new(), reply: String::new(), owners: HashMap::new(), windows: HashMap::new(), read_at: s(0.0, SETTLE), list_at: 0, muted: None }
@@ -81,7 +82,7 @@ impl Kelp {
         let out = big && playing && record && !wide && s.swap.is_none() && s.ds.x > 120.0; s.rec.out.aim_with(out as u8 as f32, if out { Feel { k: 120.0, z: 0.8 } } else { SETTLE }); if !s.rec.out.still() { ui.animate(); }
         for (i, v) in s.vz.iter_mut().enumerate() { v.aim((i == s.viz) as u8 as f32); }
         let has_sat = second.is_some() && view != OPEN; s.sat.aim_with(has_sat as u8 as f32, if has_sat { SURFACE } else { SETTLE });
-        for x in [&mut s.w, &mut s.h, &mut s.r, &mut s.openk, &mut s.sat, &mut s.dx, &mut s.dy, &mut s.ds, &mut s.dh, &mut s.dr, &mut s.line, &mut s.scroll, &mut s.read_at, &mut s.mx, &mut s.my, &mut s.free].into_iter().chain(&mut s.vz).chain(&mut s.tabx) { if still { let to = x.to; x.jump(to); } else { x.step(dt); if !x.still() { ui.animate(); } } }
+        for x in [&mut s.w, &mut s.h, &mut s.r, &mut s.openk, &mut s.sat, &mut s.dx, &mut s.dy, &mut s.ds, &mut s.dh, &mut s.dr, &mut s.line, &mut s.scroll, &mut s.read_at, &mut s.arm, &mut s.mx, &mut s.my, &mut s.free].into_iter().chain(&mut s.vz).chain(&mut s.tabx) { if still { let to = x.to; x.jump(to); } else { x.step(dt); if !x.still() { ui.animate(); } } }
         // Old contents leave quickly, new ones wait a beat and arrive.
         let busy = s.fade.iter().enumerate().any(|(i, f)| i != view && *f > 0.35);
         for (i, f) in s.fade.iter_mut().enumerate() { let to = (i == view) as u8 as f32; if *f != to { *f = if still { to } else if i == view { if busy { *f } else { (*f + dt / 0.17).min(1.0) } } else { (*f - dt / 0.09).max(0.0) }; ui.animate(); } }
@@ -223,17 +224,28 @@ impl Kelp {
     fn sleeve(&mut self, ui: &mut Ui, b: &[f32], o: f32) {
         let s = &self.isle; let (w, h) = (s.ds.x, s.dh.x); if w <= 1.0 || h <= 1.0 { return; } let (x, y, r) = (CX + s.dx.x, s.dy.x, s.dr.x.max(1.0)); let (a, old, mixed) = (s.cover.clone(), s.old.clone().filter(|_| s.mixed < 1.0), s.mixed); let of = |ui: &mut Ui, a: &Option<Arc<Art>>| a.as_ref().and_then(|a| ui.p.pic(a.id, || Some(a.px.clone()))); let (pic, was) = (of(ui, &a), of(ui, &old));
         let out = s.rec.out.x; if out > 0.004 && w > 60.0 { let rx = x + w * record::SLIDE * out; if s.vz[0].x > 0.01 && s.tab == 0 { record::ring(ui.p, rx, y, w / 2.0, &b[..36], s.accent, o * clamp01(s.vz[0].x) * clamp01(out)); } // Only the part beside the sleeve is drawn. The rest could not be seen.
-            let edge = x + w / 2.0 - r; ui.p.save(); ui.p.clip(edge, y - w, w * 2.0, w * 2.0); self.isle.rec.draw(ui.p, if mixed < 0.5 && was.is_some() { was.as_ref() } else { pic.as_ref() }, rx, y, w - 4.0); ui.p.restore(); }
+            let edge = x + w / 2.0 - r; ui.p.save(); ui.p.clip(edge, y - w, w * 2.0, w * 2.0); self.isle.rec.pressed(ui.p, if mixed < 0.5 && was.is_some() { was.as_ref() } else { pic.as_ref() }, rx, y, w - 4.0, Some(self.isle.accent)); ui.p.restore(); }
         let (l, t) = (x - w / 2.0, y - h / 2.0); if w > 60.0 { for i in 0..4 { let g = 3.0 + i as f32 * 3.0; ui.p.round(l - g / 2.0, t + 2.0, w + g, h + g, r + g / 2.0, Colour::hex(0).a(0.07 * o)); } }
         let bare = |ui: &mut Ui| { ui.p.round(l, t, w, h, r, FOREST_2); ui.p.icon(&icons::MUSIC_NOTES, x, y, h * 0.42, GOLD); }; match (&was, old.is_some()) { (Some(p), _) => ui.p.cover(p, l, t, w, h, r, 0.5), (None, true) => bare(ui), _ => {} }
-        ui.p.save(); if old.is_some() { ui.p.fade(mixed); } match &pic { Some(p) => ui.p.cover(p, l, t, w, h, r, 0.5), None => bare(ui) } ui.p.restore();
+        ui.p.save(); if old.is_some() { ui.p.fade(mixed); } match &pic { Some(p) => ui.p.cover(p, l, t, w, h, r, 0.5), None => bare(ui) } ui.p.restore(); ui.p.round_line(l + 0.5, t + 0.5, w - 1.0, h - 1.0, (r - 0.5).max(0.5), 1.0, FOAM.a(0.16));
+        // The arm rests on the groove the song has reached, and lifts off when it stops.
+        let on = clamp01((out - 0.75) * 4.0) * clamp01((w - 110.0) / 30.0) * self.isle.tabs[0]; if on > 0.01 { let now = sys::now(); let (playing, f) = self.player().map_or((false, 0.0), |p| (p.playing, if p.len > 0 { (self.isle.scrub.map_or(p.now(now), |s| s.0) as f32 / p.len as f32).clamp(0.0, 1.0) } else { 0.4 })); let held = self.isle.rec.held; let to = if playing || held { 0.90 - 0.44 * f } else { 1.18 }; let s = &mut self.isle; if (s.arm.to - to).abs() > 0.002 { s.arm.aim(to); } let half = w / 2.0 - 2.0; ui.p.save(); ui.p.fade(on); record::arm(ui.p, x + w * record::SLIDE * out, y, half, s.arm.x * half, clamp01((s.arm.x - 0.9) * 4.0), s.accent); ui.p.restore(); }
+        // In the pill, whose music it is.
+        if w < 60.0 && w > 14.0 { if let Some(p) = self.player().cloned() { let (bx, by) = (l + w - 1.5, t + h - 2.0); let k = clamp01((60.0 - w) / 20.0); ui.p.save(); ui.p.fade(k); ui.p.dot(bx, by, 8.5, SLATE); self.logo(ui, &p, bx, by, 13.0, FOAM); ui.p.restore(); } }
+    }
+    /// The icon of the program a song comes from, as Windows shows it, or a drawn one until that is known.
+    pub fn logo(&self, ui: &mut Ui, p: &crate::media::Player, x: f32, y: f32, size: f32, c: Colour) {
+        if let Some(Some((n, px))) = self.logos.get(&p.app) { if let Some(pic) = ui.p.pic(key(("logo", *n)), || Some(px.clone())) { ui.p.image(&pic, (0.0, 0.0, pic.w, pic.h), (x - size / 2.0, y - size / 2.0, size, size), false); return; } } ui.p.icon(p.icon(), x, y, size, c);
     }
     pub fn cover_pic(&self, ui: &mut Ui) -> Option<kelp_ui::gfx::Pic> { let a = self.isle.cover.clone()?; ui.p.pic(a.id, || Some(a.px.clone())) }
 
     // ---------------------------------------------------------------- behind the open panel
     fn open_back(&mut self, ui: &mut Ui, b: &[f32], h: f32, o: f32, _playing: bool) {
         let t = ui.t; let a = self.isle.tabs[0] * o; let has = !self.players.is_empty();
-        if a > 0.01 && has {
+        let theme = self.set.theme; if !self.isle.open && a < 0.01 || !has || theme == Theme::Cover { if self.isle.stage.take().is_some() { ui.p.forget(key("stage")); } } else if a > 0.01 && self.isle.stage.as_ref().is_none_or(|s| s.theme != theme) { self.isle.stage = Stage::new(theme); self.isle.grain = 0.8; }
+        if a > 0.01 && has && self.isle.stage.is_some() {
+            ui.p.save(); ui.p.translate(CX - 340.0, h - OPEN_H); ui.p.fade(a); let calm = ui.still || self.motion != Motion::Full; let s = &mut self.isle; if let Some(g) = &mut s.stage { s.grain = g.draw(ui.p, 680.0, OPEN_H, &b[..32], t, calm); } let k2 = clamp01(s.vz[2].x); if k2 > 0.01 { s.forest.draw(ui.p, 680.0, OPEN_H, &b[..32], t, ui.dt, (0.57, 0.2), k2); } ui.p.restore(); if !calm { ui.later(1.0 / 24.0); }
+        } else if a > 0.01 && has {
             ui.p.save(); ui.p.translate(CX - 340.0, 0.0); let (new, old, m) = (self.isle.cover.clone(), self.isle.old.clone(), self.isle.mixed); for (art, k) in [(old, if m < 1.0 { 1.0 } else { 0.0 }), (new, m)] { if let Some(g) = art.filter(|_| k > 0.0).and_then(|a| ui.p.pic(key(("glow", a.id)), || Some(a.glow.clone()))) { ui.p.save(); ui.p.fade(a * k); ui.p.image(&g, (0.5, 0.0, 67.0, 23.5), (-16.0, 0.0, 712.0, OPEN_H + 8.0), false); ui.p.restore(); } }
             ui.p.translate(0.0, h - OPEN_H); let s = &mut self.isle; let (k1, k2) = (clamp01(s.vz[1].x), clamp01(s.vz[2].x)); if k1 > 0.01 { record::tide(ui.p, 680.0, OPEN_H, &b[..32], t, s.tint, a * k1); } if k2 > 0.01 { s.forest.draw(ui.p, 680.0, OPEN_H, &b[..32], t, ui.dt, (0.57, 0.2), a * k2); } ui.p.restore();
         }

@@ -1,7 +1,8 @@
 //! The open island: a bar of tabs and five panels, 680 by 236.
+use kelp_core::settings::Theme;
 use crate::{acp, app::{Kelp, Todo}, clip, cam::Cam, island::{seat, OPEN_H, ORDER, TABS, TAB_AGENTS, TAB_HOME, TAB_NOTES, TAB_POUCH, TAB_SHOT, TAB_TIME}, media::{Do, Voice}, net, prefs, snip, sys};
 use kelp_core::{agents::{Agent, Session, State}, ago, clock, lyrics, pouch::{Filter, Item, Kind as What, FILTERS}, short, spring::{clamp01, NUDGE, SETTLE, SURFACE}, timers::Kind};
-use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{SLIDE, SPEED}, sprites, theme::*, ui::{id, id_n, Cursor, Role, BODY, STRONG}, Font, Key, Style, Ui};
+use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{SLIDE, SPEED}, sprites, stage::GROUND, theme::*, ui::{id, id_n, Cursor, Role, BODY, STRONG}, Font, Key, Style, Ui};
 
 const SMALL: Style = Style::new(Font::Text, 12.0);
 const DIGITS: Style = Style::new(Font::Time, 10.5);
@@ -74,7 +75,7 @@ fn now(k: &mut Kelp, ui: &mut Ui, _b: &[f32]) {
         if some { ui.p.text(L, 68.0, "Sound on this PC", Style::new(Font::Sign, 24.0), FOAM); mixer(k, ui, 104.0, 3); } else { ui.p.text(L, 104.0, "Nothing is playing", Style::new(Font::Sign, 25.0), FOAM); ui.p.block(L, 122.0, if k.media.stuck() { "Windows has stopped telling programs what is playing. Signing out and in again puts that right." } else { "Play something in Spotify, a browser or any other player and it turns up here. Games and calls get a volume slider." }, BODY.wrap(330.0, 3, 19.0), MIST); } return;
     };
     let ms = sys::now(); let mut pos = p.now(ms); if let Some((at, until)) = k.isle.scrub { if ui.t < until || k.isle.grab.is_some() { pos = at; } else { k.isle.scrub = None; } ui.later(0.1); }
-    let soft = FOAM.mix(MIST, 0.45);
+    let scene = k.isle.stage.is_some(); let soft = FOAM.mix(MIST, if scene { 0.12 } else { 0.45 });
     // The sleeve takes you to the player. The record beside it follows your hand, both ways.
     let wide = k.isle.cover_wide(); let (sw, sh) = if wide { (214.0, 120.0) } else { (150.0, 150.0) }; let (sx, sy) = (24.0, 131.0 - sh / 2.0); let face = ui.hit(id("sleeve"), Role::Button, &format!("Open {}", p.app_name()), sx, sy, sw, sh);
     let up = ui.spring(id("sleeve"), 0, face.hover as u8 as f32, SETTLE); if up > 0.01 { ui.p.round(sx, sy, sw, sh, 16.0, SLATE.a(0.42 * up)); ui.p.icon(&icons::ARROW_UP_RIGHT, sx + sw / 2.0, sy + sh / 2.0, 22.0 + 4.0 * up, FOAM.a(up)); } ui.outline(face, sx, sy, sw, sh, 16.0); if face.click { k.show_player(); }
@@ -90,9 +91,9 @@ fn now(k: &mut Kelp, ui: &mut Ui, _b: &[f32]) {
     if side > 0.01 { let live = ui.live; ui.live = live && mix; ui.p.save(); ui.p.fade(clamp01(side * 2.0 - 1.0)); ui.p.translate(0.0, (1.0 - side) * 10.0); mixer(k, ui, 66.0, 3); ui.p.restore(); ui.live = live; }
     let show = clamp01(1.0 - side * 2.0); let all = ui.live; ui.live = all && !mix; ui.p.save(); ui.p.fade(show); ui.p.translate(0.0, -side * 10.0);
     // Where it comes from.
-    let name = p.app_name(); let many = k.players.len() > 1; ui.p.icon(p.icon(), L + 7.0, 62.0, 14.0, soft); let mut x = L + 20.0; x += ui.p.text(x, 62.0, &name, Style::new(Font::Bold, 11.5).max(110.0), soft);
+    let name = p.app_name(); let many = k.players.len() > 1; k.logo(ui, &p, L + 8.0, 62.0, 17.0, soft); let mut x = L + 23.0; x += ui.p.text(x, 62.0, &name, Style::new(Font::Bold, 11.5).max(110.0), soft);
     if p.live() { ui.p.round(x + 8.0, 54.5, 32.0, 15.0, 5.0, GARIBALDI); ui.p.text(x + 24.0, 62.0, "Live", Style::new(Font::Bold, 10.0).centre(), INK); x += 40.0; }
-    if many { let i = k.players.iter().position(|q| q.app == p.app).unwrap_or(0); let next = k.players[(i + 1) % k.players.len()].clone(); let label = format!("{} too", next.app_name()); let w = ui.p.width(&label, Style::new(Font::Bold, 11.5)) + 32.0; let x = x + 10.0; let one = id("switch"); let h = ui.hit(one, Role::Button, &format!("Switch to {}", next.app_name()), x, 51.0, w, 22.0); let f = ui.spring(one, 0, h.hover as u8 as f32, SETTLE); ui.p.round(x, 51.0, w, 22.0, 8.0, FOG.a(0.12 + 0.12 * f)); ui.p.icon(next.icon(), x + 13.0, 62.0, 12.0, FOAM); ui.p.text(x + 23.0, 62.0, &label, Style::new(Font::Bold, 11.5), FOAM); ui.outline(h, x, 51.0, w, 22.0, 8.0); if h.click { k.chosen = Some(next.app); k.isle.scrub = None; } }
+    if many { let i = k.players.iter().position(|q| q.app == p.app).unwrap_or(0); let next = k.players[(i + 1) % k.players.len()].clone(); let label = format!("{} too", next.app_name()); let w = ui.p.width(&label, Style::new(Font::Bold, 11.5)) + 32.0; let x = x + 10.0; let one = id("switch"); let h = ui.hit(one, Role::Button, &format!("Switch to {}", next.app_name()), x, 51.0, w, 22.0); let f = ui.spring(one, 0, h.hover as u8 as f32, SETTLE); ui.p.round(x, 51.0, w, 22.0, 8.0, FOG.a(0.12 + 0.12 * f)); k.logo(ui, &next, x + 13.0, 62.0, 14.0, FOAM); ui.p.text(x + 23.0, 62.0, &label, Style::new(Font::Bold, 11.5), FOAM); ui.outline(h, x, 51.0, w, 22.0, 8.0); if h.click { k.chosen = Some(next.app); k.isle.scrub = None; } }
     let lines = if k.lyrics.0 == k.song() { k.lyrics.1.clone() } else { vec![] }; let room = if lines.is_empty() { 330.0 } else { WIDE };
     ui.p.text(L, 88.0, &p.title, Style::new(Font::Sign, 24.0).max(room), FOAM); ui.p.text(L, 110.0, if p.artist.is_empty() { if p.live() { "On air" } else if p.video || wide { "Video" } else { "Unknown artist" } } else { &p.artist }, Style::new(Font::Text, 12.5).max(room), soft);
     // Position.
@@ -105,7 +106,7 @@ fn now(k: &mut Kelp, ui: &mut Ui, _b: &[f32]) {
     // Words.
     if !lines.is_empty() {
         let on = lyrics::at(&lines, pos + 150); let to = on.map_or(-0.4, |i| i as f32); if (k.isle.line.to - to).abs() > 3.0 { k.isle.line.jump(to); } else if k.isle.line.to != to { k.isle.line.aim_with(to, SURFACE); ui.animate(); } let at = k.isle.line.x;
-        ui.p.save(); ui.p.clip(534.0, 48.0, 128.0, 106.0); for (i, l) in lines.iter().enumerate() { let d = i as f32 - at; if !(-1.4..=2.2).contains(&d) { continue; } let y = 76.0 + d * 46.0; let near = clamp01(1.0 - d.abs()); ui.p.save(); ui.p.fade((0.45 + near * 0.55) * clamp01((y - 40.0) / 24.0) * clamp01((160.0 - y) / 30.0)); let s = Style::new(Font::Bold, 12.5).wrap(124.0, 3, 15.0); let h = ui.p.height(&l.text, s); ui.p.block(536.0, y - h / 2.0 + 4.0, &l.text, s, soft.mix(FOAM, near)); ui.p.restore(); } ui.p.restore();
+        ui.p.save(); ui.p.clip(534.0, 48.0, 128.0, 106.0); for (i, l) in lines.iter().enumerate() { let d = i as f32 - at; if !(-1.4..=2.2).contains(&d) { continue; } let y = 76.0 + d * 46.0; let near = clamp01(1.0 - d.abs()); ui.p.save(); ui.p.fade(((if scene { 0.62 } else { 0.45 }) + near * if scene { 0.38 } else { 0.55 }) * clamp01((y - 40.0) / 24.0) * clamp01((160.0 - y) / 30.0)); let s = Style::new(Font::Bold, 12.5).wrap(124.0, 3, 15.0); let h = ui.p.height(&l.text, s); ui.p.block(536.0, y - h / 2.0 + 4.0, &l.text, s, soft.mix(FOAM, near)); ui.p.restore(); } ui.p.restore();
         if let Some(n) = lines.get(on.map_or(0, |i| i + 1)).filter(|_| p.playing) { ui.later(((n.at - pos - 150).max(10) as f32 / 1000.0).min(5.0)); }
     }
     ui.p.restore(); ui.live = all;
@@ -116,9 +117,10 @@ fn now(k: &mut Kelp, ui: &mut Ui, _b: &[f32]) {
     let play = id("play"); let mid = L + 60.0; let h = ui.hit(play, Role::Button, if p.playing { "Pause" } else { "Play" }, mid - 22.0, y - 22.0, 44.0, 44.0); let s = ui.spring(play, 0, if h.down { 0.86 } else if h.hover { 1.06 } else { 1.0 }, NUDGE); let f = clamp01(ui.spring(play, 1, p.playing as u8 as f32, NUDGE));
     ui.p.save(); ui.p.zoom_at(mid, y, s); ui.p.round(mid - 22.0, y - 22.0, 44.0, 44.0, 22.0, FOAM); ui.p.save(); ui.p.fade(f); ui.p.icon(&icons::PAUSE, mid, y, 20.0 * (0.4 + 0.6 * f), SLATE); ui.p.restore(); ui.p.save(); ui.p.fade(1.0 - f); ui.p.icon(&icons::PLAY, mid + 1.0, y, 20.0 * (1.0 - 0.6 * f), SLATE); ui.p.restore(); ui.outline(h, mid - 22.0, y - 22.0, 44.0, 44.0, 22.0); ui.p.restore(); if h.click { k.toggle_music(); if k.demo { if let Some(p) = k.players.first_mut() { p.pos = p.now(ms); p.at = ms; p.playing = !p.playing; } } }
     if ui.icon_button(id("next"), if long { &icons::FORWARD_30 } else { &icons::SKIP_FORWARD }, if long { "Forward 30 seconds" } else { "Next" }, L + 106.0, y, if long { 25.0 } else { 20.0 }, 36.0, off(long || p.can_next), false) { if long { k.jump(30_000); } else { k.skip(1.0); } }
+    if ui.icon_button(id("theme"), &icons::IMAGES, &format!("Scene: {}. Change it", k.set.theme.name()), L + 168.0, y, 18.0, 36.0, FOAM, false) { let n = Theme::ALL.iter().position(|t| *t == k.set.theme).unwrap_or(0); k.set.theme = Theme::ALL[(n + 1) % Theme::ALL.len()]; if !k.demo { sys::write("settings.json", k.set.to_text().as_bytes()); } }
     let names = ["Ring", "Tide", "Kelp"]; if ui.icon_button(id("viz"), &icons::WAVES, &format!("Visualizer: {}. Change it", names[k.isle.viz]), L + 204.0, y, 18.0, 36.0, FOAM, false) { k.isle.viz = (k.isle.viz + 1) % 3; k.set.viz = [kelp_core::settings::Viz::Ring, kelp_core::settings::Viz::Tide, kelp_core::settings::Viz::Kelp][k.isle.viz]; if !k.demo { sys::write("settings.json", k.set.to_text().as_bytes()); } }
     let quiet = *k.isle.muted.get_or_insert_with(|| sys::sound_muted().unwrap_or(false)); if ui.icon_button(id("sound"), if quiet { &icons::SPEAKER_SLASH } else { &icons::SPEAKER_HIGH }, if mix { "Back to the song" } else { "Volume of every app" }, L + 240.0, y, 18.0, 36.0, if quiet { CORAL } else { FOAM }, mix) { k.isle.mixer = !mix; k.voices_at = -9.0; }
-    if k.set.pebble { let (s, t, _) = if p.playing { k.act(ui, "now", Some(&sprites::PHONES), &sprites::DANCE, 0) } else { k.act(ui, "now", None, &sprites::IDLE, 0) }; let size = ui.p.crisp(0.8); ui.p.pebble(s, 624.0, OPEN_H, size, t); }
+    if k.set.pebble { let (s, t, _) = if p.playing { k.act(ui, "now", Some(&sprites::PHONES), &sprites::DANCE, 0) } else { k.act(ui, "now", None, &sprites::IDLE, 0) }; let size = ui.p.crisp(0.8); let low = if k.isle.stage.is_some() { let y = OPEN_H - GROUND * k.isle.grain; ui.p.oval(622.0, y - 0.5, 30.0, 3.4, Colour::hex(0).a(0.28)); y + 2.0 } else { OPEN_H }; ui.p.pebble(s, if low < OPEN_H { 614.0 } else { 624.0 }, low, size, t); }
 }
 /// One slider for everything, and one for each program that makes sound.
 fn mixer(k: &mut Kelp, ui: &mut Ui, top: f32, rows: usize) {

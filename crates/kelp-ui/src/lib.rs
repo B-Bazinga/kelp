@@ -7,6 +7,7 @@ pub mod icons;
 pub mod record;
 pub mod scene;
 pub mod sprites;
+pub mod stage;
 pub mod theme;
 pub mod ui;
 pub use gfx::{Align, Font, Painter, Pixels, Style};
