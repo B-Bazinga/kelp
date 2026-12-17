@@ -128,10 +128,13 @@ impl Kelp {
         if tx.is_some() { if let Some(old) = self.agents.get(&key).and_then(|s| s.ask.as_ref().map(|a| a.id)) { if let Some((tx, _)) = self.replies.remove(&old) { let _ = tx.send(Reply::Terminal); } } }
         let r = self.agents.hook(a, &v, pids.first().copied().unwrap_or(0), ask, now);
         if let Some(tx) = tx { if agents::needs_terminal(tool) { let _ = tx.send(Reply::Terminal); if let Some(s) = self.agents.get(&key) { s.ask = None; } } else { self.replies.insert(ask, (tx, host::time())); } }
+        if let Some(p) = pids.iter().find(|p| !self.isle.owners.get(&key).is_some_and(|o| o == *p) && is_agent(**p)).or_else(|| pids.iter().find(|p| self.isle.owners.get(&key) == Some(p))) { self.isle.owners.insert(key.clone(), *p); }
         if !pids.is_empty() { self.isle.windows.insert(key.clone(), (window, pids)); } if r == After::Asked { self.look_at(&key); } self.after(r, a);
     }
     /// Brings a new question forward, unless the person is already looking at one.
     fn look_at(&mut self, key: &str) { let busy = self.isle.agent.clone().is_some_and(|k| self.agents.get(&k).is_some_and(|s| s.ask.is_some())); if !busy { self.isle.agent = Some(key.into()); self.isle.new_agent = false; self.isle.read_at.jump(0.0); } }
+    /// Closing a terminal ends the agent in it without a word, so look whether it is still there.
+    fn closed_agents(&mut self) { let gone: Vec<String> = self.isle.owners.iter().filter(|(_, p)| !is_agent(**p)).map(|(k, _)| k.clone()).collect(); for k in gone { self.isle.owners.remove(&k); self.isle.windows.remove(&k); if let Some(a) = self.agents.get(&k).and_then(|s| s.ask.as_ref().map(|a| a.id)) { self.replies.remove(&a); } self.agents.list.retain(|s| s.key != k || s.ours); } }
     fn acp(&mut self, id: u64, s: Said) {
         let ask = self.fresh() | 1 << 40; let now = sys::now(); let Some(i) = self.acps.iter().position(|l| l.id == id) else { return }; let (key, agent) = (self.acps[i].key.clone(), self.acps[i].agent);
         let h = match s { Said::Line(v) => self.acps[i].hear(&v, ask), Said::Ended => { self.acps.remove(i); if let Some(s) = self.agents.get(&key) { s.ours = false; s.ask = None; if s.state != State::Done { s.state = State::Error; s.summary = format!("{} closed before it finished.", agent.name()); self.after(After::Failed, agent); } } return; } };
@@ -181,7 +184,7 @@ impl Kelp {
 
     fn second(&mut self, h: HWND) {
         let t = host::time(); self.check_timers(); self.save_now(); let l = sys::local(); let m = l.m; let mut draw = self.isle.open || host::hwnd(SETTINGS).is_some();
-        if m != self.minute { self.minute = m; draw = true; self.agents.tidy(sys::now()); if m % 10 == 0 && self.pouch.expire(sys::now(), self.set.clipboard_days) { self.pouch_dirty = true; } let d = l.day(); let n = self.todos.len(); self.todos.retain(|x| !x.done || x.day == d); if n != self.todos.len() { self.save_todos(); } }
+        if m != self.minute { self.minute = m; draw = true; self.agents.tidy(sys::now()); self.closed_agents(); if m % 10 == 0 && self.pouch.expire(sys::now(), self.set.clipboard_days) { self.pouch_dirty = true; } let d = l.day(); let n = self.todos.len(); self.todos.retain(|x| !x.done || x.day == d); if n != self.todos.len() { self.save_todos(); } }
         if self.isle.open { self.mic = sys::mic_muted(); self.weather_check(t); } if host::hwnd(SETTINGS).is_some() { self.usage.read(); }
         if let Some(n) = &self.notice { if n.until < t { self.notice = None; draw = true; } else if n.alarm && self.set.sounds && t > self.next_chime { self.next_chime = t + 4.0; sys::chime(); } }
         // An unanswered question goes back to the terminal, so nobody sits waiting there for Kelp.
@@ -200,6 +203,7 @@ impl Kelp {
 /// Puts a window in front. Windows only allows that for a program that just got input, which a click or shortcut is.
 fn front(h: HWND) { unsafe { if !SetForegroundWindow(h).as_bool() { // Tapping Alt counts as input.
     let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: f, ..Default::default() } } }; SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32); let _ = SetForegroundWindow(h); } let _ = SetFocus(Some(h)); } }
+fn is_agent(pid: u32) -> bool { sys::program(pid).is_some_and(|n| matches!(n.to_lowercase().trim_end_matches(".exe"), "claude" | "codex" | "gemini" | "node" | "bun" | "deno")) }
 unsafe extern "system" fn captured(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) { if let Some(h) = host::hwnd(ISLAND) { SetTimer(Some(h), 2, 60, None); } }
 unsafe extern "system" fn foreground(_: HWINEVENTHOOK, _: u32, w: HWND, _: i32, _: i32, _: u32, _: u32) { if let Some(h) = host::hwnd(ISLAND) { if w != h { let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } let _ = PostMessageW(Some(h), WM_TIMER, WPARAM(1), LPARAM(0)); } }
 

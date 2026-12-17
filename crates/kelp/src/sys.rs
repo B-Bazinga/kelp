@@ -76,14 +76,16 @@ impl Usage {
 fn volume(d: EDataFlow) -> Option<IAudioEndpointVolume> { unsafe { let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?; e.GetDefaultAudioEndpoint(d, eConsole).ok()?.Activate(CLSCTX_ALL, None).ok() } }
 /// None when there is no microphone.
 pub fn mic_muted() -> Option<bool> { unsafe { volume(eCapture)?.GetMute().ok().map(|b| b.as_bool()) } }
-pub fn mute_mic(on: bool) -> Option<bool> { unsafe { volume(eCapture)?.SetMute(on, std::ptr::null()).ok()?; mic_muted() } }
+/// Tests press every button, and must not change how this PC sounds.
+fn hands_off() -> bool { std::env::var_os("KELP_TEST_NO_MEDIA").is_some() }
+pub fn mute_mic(on: bool) -> Option<bool> { if hands_off() { return Some(on); } unsafe { volume(eCapture)?.SetMute(on, std::ptr::null()).ok()?; mic_muted() } }
 
 pub fn sound_muted() -> Option<bool> { unsafe { volume(eRender)?.GetMute().ok().map(|b| b.as_bool()) } }
-pub fn mute_sound(on: bool) -> Option<bool> { unsafe { volume(eRender)?.SetMute(on, std::ptr::null()).ok()?; sound_muted() } }
+pub fn mute_sound(on: bool) -> Option<bool> { if hands_off() { return Some(on); } unsafe { volume(eRender)?.SetMute(on, std::ptr::null()).ok()?; sound_muted() } }
 
 /// How loud the whole PC is, 0 to 1.
 pub fn loudness() -> Option<f32> { unsafe { volume(eRender)?.GetMasterVolumeLevelScalar().ok() } }
-pub fn set_loudness(v: f32) { unsafe { if let Some(e) = volume(eRender) { let _ = e.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null()); } } }
+pub fn set_loudness(v: f32) { if hands_off() { return; } unsafe { if let Some(e) = volume(eRender) { let _ = e.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null()); } } }
 
 pub fn chime() { thread_local!(static WAV: &'static [u8] = Box::leak(kelp_core::sound::chime().into_boxed_slice())); WAV.with(|w| unsafe { let _ = PlaySoundW(PCWSTR(w.as_ptr() as _), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }) }
 
@@ -146,9 +148,9 @@ pub fn menu(h: HWND, items: &[(&str, bool)]) -> Option<usize> {
         let mut p = POINT::default(); let _ = GetCursorPos(&mut p); let _ = SetForegroundWindow(h); let r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, None, h, None); let _ = DestroyMenu(m); (r.0 > 0).then(|| r.0 as usize - 1)
     }
 }
-/// Time between frames for steady motion: whole steps of the screen's own rate, as near 60 a second as they come, so the pace stays even.
+/// Time between frames for steady motion: whole steps of the screen's own rate, at 45 a second or a little more, so the pace stays even.
 pub fn beat() -> f32 { static HZ: std::sync::OnceLock<f32> = std::sync::OnceLock::new(); pace(*HZ.get_or_init(|| unsafe { use windows::Win32::Graphics::Gdi::*; let d = GetDC(None); let n = GetDeviceCaps(Some(d), VREFRESH); ReleaseDC(None, d); if n > 1 { n as f32 } else { 60.0 } })) }
 /// A quarter of a frame early, so a late wake-up does not miss its turn.
-fn pace(hz: f32) -> f32 { ((hz / 60.0).floor().max(1.0) - 0.25) / hz }
+fn pace(hz: f32) -> f32 { ((hz / 45.0).floor().max(1.0) - 0.25) / hz }
 #[cfg(test)]
-mod tests { #[test] fn steady_pace_fits_the_screen() { for (hz, fps) in [(60.0, 60.0), (120.0, 60.0), (144.0, 72.0), (165.0, 82.5), (240.0, 60.0), (48.0, 48.0)] { let frames = (super::pace(hz) * hz).ceil(); assert_eq!(hz / frames, fps); } } }
+mod tests { #[test] fn steady_pace_fits_the_screen() { for (hz, fps) in [(60.0, 60.0), (120.0, 60.0), (144.0, 48.0), (165.0, 55.0), (240.0, 48.0), (48.0, 48.0)] { let frames = (super::pace(hz) * hz).ceil(); assert_eq!(hz / frames, fps); } } }

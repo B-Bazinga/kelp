@@ -46,8 +46,10 @@ pub fn shots(dir: &str, scale: f32) {
 pub fn bench(to: &str) {
     let mut out = String::new();
     for scale in [1.25f32, 2.0] { for (name, tab, viz) in [("rest", 9, 0), ("music pill", 8, 0), ("now, ring", 0, 0), ("now, tide", 0, 1), ("now, kelp", 0, 2), ("pouch", 1, 0), ("time", 2, 0), ("agents", 3, 0), ("home", 4, 0)] {
-        let mut k = fresh(); if tab != 9 { song(&mut k, true); } if tab < 8 { agents(&mut k); pouch(&mut k); k.timers.start(Kind::Focus, "Focus", 1_500_000, sys::now()); } k.isle.viz = viz; let mut at = std::time::Instant::now(); let mut v = vec![];
+        let mut k = fresh(); if tab != 9 { song(&mut k, true); } if tab < 8 { agents(&mut k); pouch(&mut k); k.timers.start(Kind::Focus, "Focus", 1_500_000, sys::now()); } k.isle.viz = viz; let mut at = std::time::Instant::now(); let mut v = vec![]; let spent = busy();
         rehearse(&mut k, ISLAND, crate::island::W, crate::island::H, scale, None, &mut |i, _, a, _| { if i == 1 && tab < 8 { a.any().downcast_mut::<Kelp>().unwrap().open(tab, 0.0); } if i > 60 { v.push(at.elapsed().as_secs_f64() * 1000.0); } at = std::time::Instant::now(); if i > 360 { None } else { Some(None) } });
-        v.sort_by(f64::total_cmp); out += &format!("{scale:<5} {name:<12} middle {:>5.2} ms   slowest 1% {:>5.2} ms\n", v[v.len() / 2], v[v.len() * 99 / 100]);
+        v.sort_by(f64::total_cmp); out += &format!("{scale:<5} {name:<12} middle {:>5.2} ms   slowest 1% {:>5.2} ms   processor {:>5.2} ms\n", v[v.len() / 2], v[v.len() * 99 / 100], (busy() - spent) / 360.0);
     } } std::fs::write(to, out).unwrap();
 }
+/// Processor time used by every thread so far, in ms.
+fn busy() -> f64 { use windows::Win32::{Foundation::FILETIME, System::Threading::*}; let mut t = [FILETIME::default(); 4]; let [a, b, c, d] = &mut t; unsafe { let _ = GetProcessTimes(GetCurrentProcess(), a, b, c, d); } let n = |f: &FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) as f64 / 10_000.0; n(&t[2]) + n(&t[3]) }

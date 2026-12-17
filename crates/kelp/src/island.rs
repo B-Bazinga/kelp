@@ -30,7 +30,7 @@ pub struct Isle {
     tabs: [f32; 5], tabx: [Spring; 5], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
     words: [String; 8], clocks: String,
     pub filter: usize, pub find: String, pub scroll: Spring, pub copied: Option<(u64, f64)>, pub said: Option<(String, f64)>, pub typing: String, pub typo: bool, pub todo: String, pub todo_at: usize,
-    pub agent: Option<String>, pub new_agent: bool, pub which: usize, pub folder: String, pub task: String, pub trouble: String, pub reply: String, pub windows: HashMap<String, (isize, Vec<u32>)>, pub read_at: Spring, pub list_at: usize, pub muted: Option<bool>,
+    pub agent: Option<String>, pub new_agent: bool, pub which: usize, pub folder: String, pub task: String, pub trouble: String, pub reply: String, /** The process each agent runs in. */ pub owners: HashMap<String, u32>, pub windows: HashMap<String, (isize, Vec<u32>)>, pub read_at: Spring, pub list_at: usize, pub muted: Option<bool>,
 }
 impl Isle {
     pub fn new(viz: kelp_core::settings::Viz) -> Isle {
@@ -38,7 +38,7 @@ impl Isle {
         Isle { open: false, by_hover: false, by_key: false, tab: TAB_HOME, opened_at: -9.0, asked_at: -9.0, answered: None, caught: -9.0, open_after_catch: false, cheer: -9.0, view: REST, fade, w: s(60.0, SURFACE), h: s(0.0, SURFACE), r: s(15.0, SURFACE), openk: s(0.0, SETTLE), sat: s(0.0, SETTLE), hover_at: None, away_at: None,
             viz, vz, rec: Record::default(), dx: s(-74.0, SURFACE), dy: s(19.0, SURFACE), ds: s(0.0, SURFACE), dh: s(0.0, SURFACE), dr: s(8.0, SURFACE), forest: Forest::default(), song: String::new(), swap: None, dir: 1.0, cover: None, old: None, mixed: 1.0, song_at: -9.0, accent: GOLD, tint: MINT, acts: HashMap::new(), mixer: false, voice_at: 0, loud: None, scrub: None, grab: None, line: s(0.0, SURFACE),
             tabs: [0.0; 5], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); 5], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
-            filter: 0, find: String::new(), scroll: s(0.0, SETTLE), copied: None, said: None, typing: String::new(), typo: false, todo: String::new(), todo_at: 0, agent: None, new_agent: false, which: 0, folder: std::env::var("KELP_TEST_FOLDER").unwrap_or_default(), task: String::new(), trouble: String::new(), reply: String::new(), windows: HashMap::new(), read_at: s(0.0, SETTLE), list_at: 0, muted: None }
+            filter: 0, find: String::new(), scroll: s(0.0, SETTLE), copied: None, said: None, typing: String::new(), typo: false, todo: String::new(), todo_at: 0, agent: None, new_agent: false, which: 0, folder: std::env::var("KELP_TEST_FOLDER").unwrap_or_default(), task: String::new(), trouble: String::new(), reply: String::new(), owners: HashMap::new(), windows: HashMap::new(), read_at: s(0.0, SETTLE), list_at: 0, muted: None }
     }
     pub fn show(&mut self, tab: usize, t: f64) { if !self.open { self.open = true; self.opened_at = t; self.tabs = [0.0; 5]; self.tabs[tab] = 1.0; for x in &mut self.tabx { x.jump(0.0); } self.tab = tab; self.by_key = false; self.agent = None; self.new_agent = false; self.mixer = false; self.read_at.jump(0.0); } else { self.turn(tab); } }
     pub fn turn(&mut self, tab: usize) { if tab == self.tab { return; } let d = if tab > self.tab { 1.0 } else { -1.0 }; self.tabx[self.tab].aim(-18.0 * d); self.tabx[tab].jump(26.0 * d).aim(0.0); self.tab = tab; self.answered = None; }
@@ -188,7 +188,8 @@ impl Kelp {
     }
     fn sleeve(&mut self, ui: &mut Ui, b: &[f32], o: f32) {
         let s = &self.isle; let (w, h) = (s.ds.x, s.dh.x); if w <= 1.0 || h <= 1.0 { return; } let (x, y, r) = (CX + s.dx.x, s.dy.x, s.dr.x.max(1.0)); let (a, old, mixed) = (s.cover.clone(), s.old.clone().filter(|_| s.mixed < 1.0), s.mixed); let of = |ui: &mut Ui, a: &Option<Arc<Art>>| a.as_ref().and_then(|a| ui.p.pic(a.id, || Some(a.px.clone()))); let (pic, was) = (of(ui, &a), of(ui, &old));
-        let out = s.rec.out.x; if out > 0.004 && w > 60.0 { let rx = x + w * record::SLIDE * out; if s.vz[0].x > 0.01 && s.tab == 0 { record::ring(ui.p, rx, y, w / 2.0, &b[..36], s.accent, o * clamp01(s.vz[0].x) * clamp01(out)); } self.isle.rec.draw(ui.p, if mixed < 0.5 && was.is_some() { was.as_ref() } else { pic.as_ref() }, rx, y, w - 4.0); }
+        let out = s.rec.out.x; if out > 0.004 && w > 60.0 { let rx = x + w * record::SLIDE * out; if s.vz[0].x > 0.01 && s.tab == 0 { record::ring(ui.p, rx, y, w / 2.0, &b[..36], s.accent, o * clamp01(s.vz[0].x) * clamp01(out)); } // Only the part beside the sleeve is drawn. The rest could not be seen.
+            let edge = x + w / 2.0 - r; ui.p.save(); ui.p.clip(edge, y - w, w * 2.0, w * 2.0); self.isle.rec.draw(ui.p, if mixed < 0.5 && was.is_some() { was.as_ref() } else { pic.as_ref() }, rx, y, w - 4.0); ui.p.restore(); }
         let (l, t) = (x - w / 2.0, y - h / 2.0); if w > 60.0 { for i in 0..4 { let g = 3.0 + i as f32 * 3.0; ui.p.round(l - g / 2.0, t + 2.0, w + g, h + g, r + g / 2.0, Colour::hex(0).a(0.07 * o)); } }
         let bare = |ui: &mut Ui| { ui.p.round(l, t, w, h, r, FOREST_2); ui.p.icon(&icons::MUSIC_NOTES, x, y, h * 0.42, GOLD); }; match (&was, old.is_some()) { (Some(p), _) => ui.p.cover(p, l, t, w, h, r, 0.5), (None, true) => bare(ui), _ => {} }
         ui.p.save(); if old.is_some() { ui.p.fade(mixed); } match &pic { Some(p) => ui.p.cover(p, l, t, w, h, r, 0.5), None => bare(ui) } ui.p.restore();

@@ -2,8 +2,8 @@
 use crate::{icons::Icon, theme::Colour};
 use std::{collections::HashMap, hash::{Hash, Hasher}, mem::ManuallyDrop, rc::Rc};
 use windows::core::{w, Interface, Result, PCWSTR};
-use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, RECT};
-use windows::Win32::Graphics::{Direct2D::{Common::*, *}, DirectWrite::*, Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM, Gdi::*, Imaging::*};
+use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, HMODULE, RECT};
+use windows::Win32::Graphics::{Direct2D::{Common::*, *}, DirectWrite::*, Direct3D::D3D_DRIVER_TYPE_WARP, Direct3D11::*, Dxgi::{IDXGIDevice, Common::DXGI_FORMAT_B8G8R8A8_UNORM}, Gdi::*, Imaging::*};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -92,14 +92,28 @@ impl Pixels {
 #[derive(Clone)]
 pub struct Pic { pub bmp: ID2D1Bitmap, pub w: f32, pub h: f32 }
 
-struct Shared { d2d: ID2D1Factory, dw: IDWriteFactory5, fonts: IDWriteFontCollection1, round: ID2D1StrokeStyle, caps: [f32; 4] }
+/// `dev` draws on the thread that asks. Direct2D's own software target wakes a thread per processor for every small picture, which costs twice as much.
+struct Shared { d2d: ID2D1Factory, dev: Option<ID2D1Device>, dw: IDWriteFactory5, fonts: IDWriteFontCollection1, round: ID2D1StrokeStyle, caps: [f32; 4] }
 thread_local!(static WIC: IWICImagingFactory = unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }.expect("Windows Imaging is part of Windows"));
 fn wic() -> IWICImagingFactory { WIC.with(|w| w.clone()) }
 thread_local!(static SHARED: std::cell::RefCell<Option<Rc<Shared>>> = const { std::cell::RefCell::new(None) });
 fn shared() -> Rc<Shared> { SHARED.with(|s| s.borrow_mut().get_or_insert_with(|| Rc::new(unsafe { Shared::new() }.expect("Direct2D and DirectWrite are part of Windows 10 and later"))).clone()) }
+unsafe fn device(f: &ID2D1Factory1) -> Result<ID2D1Device> {
+    let mut d = None; D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS, None, D3D11_SDK_VERSION, Some(&mut d), None, None)?;
+    f.CreateDevice(&d.ok_or_else(windows::core::Error::empty)?.cast::<IDXGIDevice>()?)
+}
+/// Where a picture is drawn, and the copy of it that can be read.
+struct Sheet2 { dc: ID2D1DeviceContext, target: ID2D1Bitmap1, copy: ID2D1Bitmap1 }
+impl Sheet2 {
+    unsafe fn new(d: &ID2D1Device, w: u32, h: u32) -> Result<Sheet2> {
+        let dc = d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?; let size = D2D_SIZE_U { width: w, height: h }; let p = |o| D2D1_BITMAP_PROPERTIES1 { pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96.0, dpiY: 96.0, bitmapOptions: o, ..Default::default() };
+        let target = dc.CreateBitmap(size, None, 0, &p(D2D1_BITMAP_OPTIONS_TARGET))?; let copy = dc.CreateBitmap(size, None, 0, &p(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW))?; dc.SetTarget(&target); Ok(Sheet2 { dc, target, copy })
+    }
+    unsafe fn read(&self, to: *mut u8, w: usize, h: usize) -> Result<()> { self.copy.CopyFromBitmap(None, &self.target, None)?; let m = self.copy.Map(D2D1_MAP_OPTIONS_READ)?; for y in 0..h { std::ptr::copy_nonoverlapping(m.bits.add(y * m.pitch as usize), to.add(y * w * 4), w * 4); } self.copy.Unmap() }
+}
 impl Shared {
     unsafe fn new() -> Result<Shared> {
-        let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+        let f: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?; let dev = if std::env::var_os("KELP_OLD_DRAWING").is_some() { None } else { device(&f).ok() }; let d2d: ID2D1Factory = f.cast()?;
         let dw: IDWriteFactory5 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED)?;
         let loader = dw.CreateInMemoryFontFileLoader()?; dw.RegisterFontFileLoader(&loader)?;
         let b = dw.CreateFontSetBuilder()?;
@@ -112,7 +126,7 @@ impl Shared {
             *c = m.Base.capHeight as f32 / m.Base.designUnitsPerEm as f32;
         }
         let round = d2d.CreateStrokeStyle(&D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, dashCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 4.0, ..Default::default() }, None)?;
-        Ok(Shared { d2d, dw, fonts, round, caps })
+        Ok(Shared { d2d, dev, dw, fonts, round, caps })
     }
 }
 
@@ -162,8 +176,8 @@ struct Laid { layout: IDWriteTextLayout, w: f32, h: f32, base: f32, used: u32 }
 
 pub struct Painter {
     s: Rc<Shared>, dc: HDC, dib: HBITMAP, old: HGDIOBJ, bits: *mut u8, pub pw: i32, pub ph: i32, pub scale: f32,
-    rt: ID2D1DCRenderTarget, brush: ID2D1SolidColorBrush, st: State, stack: Vec<State>,
-    icons: HashMap<&'static str, ID2D1PathGeometry>, text: HashMap<u64, Laid>, pics: HashMap<u64, Pic>, pub(crate) strips: HashMap<&'static str, Pixels>, pub(crate) frames: HashMap<u64, u32>, layers: Vec<ID2D1Layer>, deep: usize, frame: u32,
+    rt: ID2D1RenderTarget, own: Option<Sheet2>, brush: ID2D1SolidColorBrush, st: State, stack: Vec<State>,
+    icons: HashMap<&'static str, ID2D1PathGeometry>, ready: HashMap<(&'static str, u32), ID2D1GeometryRealization>, text: HashMap<u64, Laid>, pics: HashMap<u64, Pic>, pub(crate) strips: HashMap<&'static str, Pixels>, pub(crate) frames: HashMap<u64, u32>, layers: Vec<ID2D1Layer>, deep: usize, frame: u32,
 }
 impl Drop for Painter { fn drop(&mut self) { unsafe { SelectObject(self.dc, self.old); let _ = DeleteObject(self.dib.into()); let _ = DeleteDC(self.dc); } } }
 
@@ -181,11 +195,13 @@ impl Painter {
             let s = shared(); let (pw, ph) = ((w * scale).ceil() as i32, (h * scale).ceil() as i32); let dc = CreateCompatibleDC(None);
             let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: pw, biHeight: -ph, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
             let mut bits = std::ptr::null_mut(); let dib = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0)?; let old = SelectObject(dc, dib.into());
-            let rt = s.d2d.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES { r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE, pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96.0, dpiY: 96.0, ..Default::default() })?;
-            rt.BindDC(dc, &RECT { left: 0, top: 0, right: pw, bottom: ph })?; rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            let own = s.dev.as_ref().and_then(|d| Sheet2::new(d, pw as u32, ph as u32).ok()); let rt: ID2D1RenderTarget = if let Some(o) = &own { o.dc.cast()? } else {
+                let rt = s.d2d.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES { r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE, pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96.0, dpiY: 96.0, ..Default::default() })?;
+                rt.BindDC(dc, &RECT { left: 0, top: 0, right: pw, bottom: ph })?; rt.cast()?
+            }; rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = rt.CreateSolidColorBrush(&D2D1_COLOR_F::default(), None)?;
             let st = State { m: mat(scale, 0.0, 0.0, scale, 0.0, 0.0), a: 1.0, clips: vec![] };
-            Ok(Painter { s, dc, dib, old, bits: bits as *mut u8, pw, ph, scale, rt, brush, st, stack: vec![], icons: HashMap::new(), text: HashMap::new(), pics: HashMap::new(), strips: HashMap::new(), frames: HashMap::new(), frame: 0, layers: vec![], deep: 0 })
+            Ok(Painter { s, dc, dib, old, bits: bits as *mut u8, pw, ph, scale, rt, own, brush, st, stack: vec![], icons: HashMap::new(), ready: HashMap::new(), text: HashMap::new(), pics: HashMap::new(), strips: HashMap::new(), frames: HashMap::new(), frame: 0, layers: vec![], deep: 0 })
         }
     }
     pub fn dc(&self) -> HDC { self.dc }
@@ -199,7 +215,7 @@ impl Painter {
     pub fn end(&mut self) -> bool {
         unsafe {
             while !self.stack.is_empty() { self.restore(); }
-            let ok = self.rt.EndDraw(None, None).is_ok(); let _ = GdiFlush();
+            let mut ok = self.rt.EndDraw(None, None).is_ok(); let _ = GdiFlush(); if let Some(o) = &self.own { ok &= o.read(self.bits, self.pw as usize, self.ph as usize).is_ok(); }
             if self.frame % 240 == 0 { let f = self.frame; self.text.retain(|_, l| f - l.used < 240); }
             ok
         }
@@ -285,7 +301,10 @@ impl Painter {
     pub fn icon(&mut self, i: &'static Icon, cx: f32, cy: f32, size: f32, c: Colour) {
         if !self.icons.contains_key(i.name) { let Some(g) = self.shape(|s| unsafe { outline(s, i.path) }) else { return }; self.icons.insert(i.name, g); }
         let g = self.icons[i.name].clone();
-        self.save(); self.translate(cx - size / 2.0, cy - size / 2.0); self.zoom(size / 1000.0, size / 1000.0); self.fill(&g, c); self.restore();
+        self.save(); self.translate(cx - size / 2.0, cy - size / 2.0); self.zoom(size / 1000.0, size / 1000.0);
+        // The outline is worked out once for each range of sizes, not at every frame.
+        let k = (i.name, (size / 8.0).ceil() as u32); if let Some(d) = self.own.as_ref().and_then(|o| o.dc.cast::<ID2D1DeviceContext1>().ok()) { if !self.ready.contains_key(&k) { if let Ok(r) = unsafe { d.CreateFilledGeometryRealization(&g, 180.0 / (k.1 as f32 * 8.0 * self.scale)) } { self.ready.insert(k, r); } } if let Some(r) = self.ready.get(&k) { unsafe { d.DrawGeometryRealization(r, self.ink(c)); } self.restore(); return; } }
+        self.fill(&g, c); self.restore();
     }
 
     // ---- text
