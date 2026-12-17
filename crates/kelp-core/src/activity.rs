@@ -1,4 +1,4 @@
-//! Decides what the closed island shows when several things happen at once (PRD 5.10).
+//! Decides what the closed island shows when several things happen at once.
 
 /// Most urgent first. The order of this list is the rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

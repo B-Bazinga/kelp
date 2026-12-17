@@ -1,5 +1,5 @@
 //! A living pixel scene: the painted cove, with water that moves, light that breathes, fish and bubbles.
-//! Everything happens on the 960 by 540 grid in whole pixels. Ported from design/prototype/scene.js.
+//! Everything happens on the 960 by 540 grid in whole pixels.
 use crate::{gfx::{decode, key, Painter, Pixels}, sprites, theme::*};
 use kelp_core::spring::{clamp01, Spring, DRIFT};
 const W: i32 = 960;

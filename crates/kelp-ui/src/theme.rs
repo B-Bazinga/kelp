@@ -1,4 +1,4 @@
-//! Colours from design.md. Nothing else in the code names a hex value.
+//! Colours from docs/DESIGN.md. Nothing else in the code names a hex value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colour { pub r: f32, pub g: f32, pub b: f32, pub a: f32 }
 impl Colour {

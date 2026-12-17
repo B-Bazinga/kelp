@@ -3,6 +3,7 @@ name = "kelp-ui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 [dependencies]
 accesskit = "0.25.2"
 accesskit_windows = "0.35.3"

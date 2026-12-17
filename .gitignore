@@ -1,4 +1,7 @@
 target/
 dist/
+node_modules/
 __pycache__/
-assets/raw/nb/*.png
+.vercel/
+.env*
+/assets/raw/

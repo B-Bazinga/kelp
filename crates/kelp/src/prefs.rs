@@ -1,4 +1,4 @@
-//! The first-launch window and the settings window, from design/mocks/06-first-launch-and-settings.png.
+//! The first-launch window and the settings window.
 use crate::{app::{with, Kelp, SETTINGS}, ask, net, own, panels::{brand, own_face}, sys};
 use kelp_core::{agents::{self, Agent}, settings::{Drift, Motion, OwnScene, Part, Place, Theme, Viz, TABS}, spring::{Spring, SETTLE, SURFACE}, widget::Widget};
 use kelp_ui::{gfx::key, host::{self, defer, Name, Spec}, icons::{self, Icon}, record::{self, Forest, Record}, scene::Scene, sprites, theme::*, ui::{id, id_n, Role}, Font, Key, Style, Ui};

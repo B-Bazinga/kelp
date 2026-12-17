@@ -62,9 +62,9 @@ mod tests {
     /// Runs the whole chain on a short film instead of a real camera.
     #[test]
     fn pictures_arrive() {
-        std::env::set_var("KELP_TEST_CAMERA", concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/raw/idle.mp4")); let (bus, _rx) = crate::bus::Bus::new(); let c = super::Cam::start(bus); let t = std::time::Instant::now();
+        std::env::set_var("KELP_TEST_CAMERA", concat!(env!("CARGO_MANIFEST_DIR"), "/tests-data/camera.mp4")); let (bus, _rx) = crate::bus::Bus::new(); let c = super::Cam::start(bus); let t = std::time::Instant::now();
         while c.n.load(std::sync::atomic::Ordering::Relaxed) < 3 && t.elapsed().as_secs() < 15 { std::thread::sleep(std::time::Duration::from_millis(30)); } let p = c.picture().expect("a picture"); assert!(p.w >= 320 && p.h >= 180); let s = c.small(160).unwrap(); assert_eq!(s.w, 160);
-        // The films of Pebble have a magenta wall behind them.
+        // The film has a magenta wall behind Pebble.
         let at = |x: u32, y: u32| { let i = ((y * p.w + x) * 4) as usize; [p.data[i], p.data[i + 1], p.data[i + 2]] }; let c = at(8, 8); assert!(c[0] > 180 && c[1] < 70 && c[2] > 180, "{c:?}");
     }
 }

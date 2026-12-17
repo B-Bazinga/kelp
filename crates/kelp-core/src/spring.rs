@@ -1,4 +1,4 @@
-//! One spring solver for the whole app. The four names and numbers match design.md and design/prototype/springs.js.
+//! One spring solver for the whole app. The four names and numbers match docs/DESIGN.md.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Feel { pub k: f32, pub z: f32 }
