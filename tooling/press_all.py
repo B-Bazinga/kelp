@@ -14,7 +14,7 @@ def start():
     else: d.run(R + "/KelpApp.exe", env=env)
     d.win("Kelp"); time.sleep(1); cli("settings"); assert d.win("Kelp settings"); time.sleep(.6)
 import atexit; atexit.register(lambda: d.alive() and d.stop()); start(); bad = []
-PAGES = ["General", "Shortcuts", "Notifications", "Music", "Pouch", "Time", "Agents", "Pebble", "Performance"]
+PAGES = ["General", "Widgets", "Shortcuts", "Notifications", "Music", "Pouch", "Time", "Agents", "Pebble", "Performance"]
 for n, name in enumerate(PAGES):
     d.click("Kelp settings", 100, 95 + n * 46); time.sleep(.3)
     if OUT: d.shot("Kelp settings", f"{OUT}/set{n}.png")

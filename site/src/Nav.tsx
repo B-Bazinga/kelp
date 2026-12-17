@@ -41,7 +41,7 @@ export function Nav({ docs = 'docs/', home = '' }: { /** The way to the guide. *
         <div ref={row} className="row">
           <a className="brand" href={home + '#top'} aria-label="Kelp, back to the top"><span className="head"><Otter move="idle_s" then="wave_s" /></span>Kelp</a>
           <nav>
-            <a className="x" href={home + '#music'}>Music</a><a className="x" href={home + '#pouch'}>Pouch</a><a className="x" href={home + '#agents'}>Agents</a>
+            <a className="x" href={home + '#music'}>Music</a><a className="x" href={home + '#pouch'}>Pouch</a><a className="x" href={home + '#agents'}>Agents</a><a className="x" href={home + '#widgets'}>Widgets</a>
             <a href={docs}>Docs</a>
             <StarButton />
           </nav>

@@ -12,6 +12,7 @@ import { Sizes } from './Sizes';
 import { Time } from './Time';
 import { Swim } from './Swim';
 import { Water } from './Water';
+import { Widgets } from './Widgets';
 
 /** Starts the download straight away and says what happens next. */
 export function Download({ home = '' }: { home?: string }) { const [went, go] = useState(false); return <div className="dl"><a className="btn go" href={home + SETUP} download onClick={() => go(true)}><Icon n="download-simple-bold" s={20} />Download for Windows</a><p aria-live="polite" className={went ? 'in' : ''}>{went && <>On its way. Open it when it lands, and Pebble does the rest.</>}</p></div>; }
@@ -26,11 +27,11 @@ function Hero() {
 }
 function Light() {
   return <section id="light"><div className="w"><div className="top"><h2>Light enough<br />to forget</h2><p className="lead">Measured on the finished app, on an ordinary laptop, with the island on screen.</p></div><dl>
-    <div className="big"><dd>10<small> MB</small></dd><dt>Memory at rest</dt><Otter move="sleep" /></div><div><dd>0.04%</dd><dt>Processor at rest</dt></div><div><dd>0.2 s</dd><dt>From click to on screen</dt></div><div><dd>4.1 MB</dd><dt>The whole installer</dt></div><div><dd>0</dd><dt>Accounts, trackers or adverts</dt></div></dl></div></section>;
+    <div className="big"><dd>10<small> MB</small></dd><dt>Memory at rest</dt><Otter move="sleep" /></div><div><dd>0.04%</dd><dt>Processor at rest</dt></div><div><dd>0.2 s</dd><dt>From click to on screen</dt></div><div><dd>4.4 MB</dd><dt>The whole installer</dt></div><div><dd>0</dd><dt>Accounts, trackers or adverts</dt></div></dl></div></section>;
 }
 function Get() { return <section id="get"><div className="tx"><h2>Free, open<br />and yours</h2><Download /></div><Water name="sea_floor" fish={4} className="floor" /><div className="bed"><Otter move="sleep" first="nap" hops /></div></section>; }
 
-const DOCS: [string, string][] = [['start', 'Getting started'], ['music', 'Music and scenes'], ['pouch', 'The Pouch'], ['camera', 'Screenshots and photos'], ['timers', 'Timers'], ['agents', 'Coding agents']], HELP: [string, string][] = [['keys', 'Shortcuts'], ['line', 'Command line'], ['help', 'Troubleshooting'], ['move', 'Move, hide and quit']];
+const DOCS: [string, string][] = [['start', 'Getting started'], ['music', 'Music and scenes'], ['pouch', 'The Pouch'], ['camera', 'Screenshots and photos'], ['timers', 'Timers'], ['agents', 'Coding agents'], ['widgets', 'Widgets']], HELP: [string, string][] = [['keys', 'Shortcuts'], ['line', 'Command line'], ['help', 'Troubleshooting'], ['move', 'Move, hide and quit']];
 /** `here` is the page of the guide this stands on, if it is one. */
 export function Footer({ here, home: h = '' }: { here?: string; home?: string }) {
   const to = (id: string) => (here ? way(here, id) : id === 'start' ? 'docs/' : `docs/${id}/`);
@@ -38,4 +39,4 @@ export function Footer({ here, home: h = '' }: { here?: string; home?: string })
     <div><h3>Docs</h3>{DOCS.map(([id, n]) => <a key={id} href={to(id)}>{n}</a>)}</div><div><h3>More help</h3>{HELP.map(([id, n]) => <a key={id} href={to(id)}>{n}</a>)}</div>
     <div><h3>Kelp</h3><a href={h + SETUP} download>Download</a><a href={h + '#light'}>Performance</a><a href={GITHUB}>Source code</a><a href={GITHUB + '/issues'}>Report a problem</a></div></div></footer>;
 }
-export function App() { return <><Nav /><main><Hero /><Swim /><Sizes /><Music /><Pouch /><Agents /><Time /><Light /><Get /></main><Footer /></>; }
+export function App() { return <><Nav /><main><Hero /><Swim /><Sizes /><Music /><Pouch /><Agents /><Time /><Widgets /><Light /><Get /></main><Footer /></>; }

@@ -1,0 +1,82 @@
+{
+ "kelp": 1,
+ "id": "pixel-clock",
+ "name": "Pixel clock",
+ "about": "The time in big chunky pixels, with the seconds as a tide.",
+ "by": "Kelp",
+ "kind": "Time",
+ "icon": "clock",
+ "let": [
+  [
+   "font",
+   "'111101101101111010110010010111111001111100111111001111001111101101111001001111100111001111111100111101111111001001001001111101111101111111101111001111'"
+  ]
+ ],
+ "show": [
+  {
+   "is": "box",
+   "x": "87 + mod(i, 3) * 26",
+   "y": "18 + floor(i / 3) * 26",
+   "w": 23,
+   "h": 23,
+   "round": 5,
+   "each": 15,
+   "colour": "foam",
+   "fade": "part(font, (floor(hour / 10)) * 15 + i, 1) == '1' ? 1 : 0.09"
+  },
+  {
+   "is": "box",
+   "x": "177 + mod(i, 3) * 26",
+   "y": "18 + floor(i / 3) * 26",
+   "w": 23,
+   "h": 23,
+   "round": 5,
+   "each": 15,
+   "colour": "foam",
+   "fade": "part(font, (mod(hour, 10)) * 15 + i, 1) == '1' ? 1 : 0.09"
+  },
+  {
+   "is": "box",
+   "x": "382 + mod(i, 3) * 26",
+   "y": "18 + floor(i / 3) * 26",
+   "w": 23,
+   "h": 23,
+   "round": 5,
+   "each": 15,
+   "colour": "gold",
+   "fade": "part(font, (floor(minute / 10)) * 15 + i, 1) == '1' ? 1 : 0.09"
+  },
+  {
+   "is": "box",
+   "x": "472 + mod(i, 3) * 26",
+   "y": "18 + floor(i / 3) * 26",
+   "w": 23,
+   "h": 23,
+   "round": 5,
+   "each": 15,
+   "colour": "gold",
+   "fade": "part(font, (mod(minute, 10)) * 15 + i, 1) == '1' ? 1 : 0.09"
+  },
+  {
+   "is": "box",
+   "x": 308,
+   "y": "52 + i * 50",
+   "w": 23,
+   "h": 23,
+   "round": 5,
+   "each": 2,
+   "colour": "mint",
+   "fade": "mod(second, 2) ? 0.35 : 1"
+  },
+  {
+   "is": "box",
+   "x": "4 + i * 10.6",
+   "y": 156,
+   "w": 8,
+   "h": 8,
+   "round": 2,
+   "each": 60,
+   "colour": "{i <= second ? 'mint' : 'line'}"
+  }
+ ]
+}

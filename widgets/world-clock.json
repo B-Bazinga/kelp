@@ -1,0 +1,84 @@
+{
+ "kelp": 1,
+ "id": "world-clock",
+ "name": "World clock",
+ "about": "Four cities at a glance. Tap one when its summer time starts or ends.",
+ "by": "Kelp",
+ "kind": "Time",
+ "icon": "globe",
+ "keep": {
+  "s": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "let": [
+  [
+   "names",
+   "'New York,London,Kolkata,Tokyo'"
+  ],
+  [
+   "off",
+   "'-5,0,5.5,9'"
+  ]
+ ],
+ "show": [
+  {
+   "is": "box",
+   "x": "i * 162",
+   "y": 4,
+   "w": 154,
+   "h": 160,
+   "round": 16,
+   "each": 4,
+   "colour": "{mod((now / 3600 + num(word(off, i)) + num(s[i])), 24) >= 7 && mod((now / 3600 + num(word(off, i)) + num(s[i])), 24) < 19 ? '#155B49' : 'slate'}",
+   "say": "{word(names, i)}. Switch summer time",
+   "tap": {
+    "set": {
+     "s": "put(s, i, 1 - num(s[i]))"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": "27 + i * 162",
+   "y": 32,
+   "size": 19,
+   "each": 4,
+   "icon": "{mod((now / 3600 + num(word(off, i)) + num(s[i])), 24) >= 7 && mod((now / 3600 + num(word(off, i)) + num(s[i])), 24) < 19 ? 'sun' : 'moon'}",
+   "colour": "gold"
+  },
+  {
+   "is": "text",
+   "x": "16 + i * 162",
+   "y": 84,
+   "each": 4,
+   "size": 34,
+   "font": "time",
+   "colour": "foam",
+   "text": "{pad(floor(mod(now / 3600 + num(word(off, i)) + num(s[i]), 24)), 2)}:{pad(floor(mod(now / 60 + (num(word(off, i)) + num(s[i])) * 60, 60)), 2)}"
+  },
+  {
+   "is": "text",
+   "x": "16 + i * 162",
+   "y": 122,
+   "each": 4,
+   "size": 14,
+   "font": "bold",
+   "colour": "foam",
+   "text": "{word(names, i)}"
+  },
+  {
+   "is": "text",
+   "x": "16 + i * 162",
+   "y": 143,
+   "each": 4,
+   "size": 11.5,
+   "font": "text",
+   "colour": "mist",
+   "text": "{num(s[i]) ? 'summer time' : 'standard time'}"
+  }
+ ]
+}

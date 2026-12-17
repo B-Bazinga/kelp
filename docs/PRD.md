@@ -89,11 +89,12 @@ Priority: **P0** ships in the first public release, **P1** by 1.0, **P2** after.
 | Area | Built | Not built yet |
 |---|---|---|
 | Island | Four sizes, interruptible springs, click-through, hiding for full-screen apps, left, centre or right, click, hover or shortcut | Per-app rules (ISL-6), several monitors (ISL-8), adjustable offset and hover delay |
-| Music | Everything in 5.2 except the mixer | Volume per app and output switch (MUS-6); saving lyrics between runs |
+| Music | Everything in 5.2 | Output device switch (part of MUS-6); saving lyrics between runs |
 | Pouch | Drop in, drag out, search, filters, pins, expiry, skipped apps, pausing, password-manager copies ignored | Windows Hello (PCH-7), most quick actions (PCH-8) |
 | Time | Everything in TIM-1 to TIM-4 | Ambient sounds, Do Not Disturb |
-| Agents | Hooks for Claude Code, Codex and Gemini CLI; ACP sessions for all four; answering; jump to terminal | `kelp run`, helpers grouped under a parent, typed replies to terminal sessions |
-| Home | Clock, weather, to-dos, microphone and battery status | Arranging widgets, calendar, notes |
+| Agents | Hooks for Claude Code, Codex and Gemini CLI; ACP sessions for all four; answering; jump to terminal; what is left of the Claude and Codex plans | `kelp run`, helpers grouped under a parent, typed replies to terminal sessions |
+| Home | Clock, weather, to-dos, microphone and battery status | Calendar, notes |
+| Widgets | Everything in 5.7a | Ratings, updates to widgets already added |
 | Pebble, motion | All P0 and P1 items | Sprite packs |
 | Accessibility | Keyboard, screen readers, text contrast, reduced motion | High contrast colours, Windows text size |
 | Other | Installer, uninstaller, `kelp` command, live performance figures | Launcher, notifications, device moments, CI benchmarks, settings import and export |
@@ -182,6 +183,17 @@ Otters keep things in a pouch. Files and copies live in one place here, instead 
 | HOM-2 | Today view combining tasks, next event and the running timer. | P1 |
 | HOM-3 | Translation and camera preview. | P2 |
 
+### 5.7a Widgets and the library
+
+| ID | Requirement | Priority |
+|---|---|---|
+| WID-1 | Every tab can be taken out and put back, by right-click or in Settings. What is in it stays. | P0 |
+| WID-2 | A widget is one JSON file that only says what to draw (`widgets/FORMAT.md`). It cannot run code or read files. | P0 |
+| WID-3 | Add one from the library, from a file, or by pasting. A bad file says what is wrong with it. | P0 |
+| WID-4 | Claude Code writes one from a sentence, on the person's own plan, with a live preview before it is added. | P1 |
+| WID-5 | A widget that asks the internet names its addresses before it is added, and asks only while it is open. | P0 |
+| WID-6 | The website shows the library with working previews, checks a dropped file, and offers it to the library as a pull request. | P1 |
+
 ### 5.8 Pebble, the mascot
 
 | ID | Requirement | Priority |
@@ -250,7 +262,7 @@ Measured on 17 December 2026 on one PC: Ryzen 7 6800H, 16 threads, 1920 × 1080 
 | CPU, open panel with music playing | none set | **1.25%** |
 | Drawing one frame | under 6.9 ms, the time 144 Hz allows | **0.2 to 2.8 ms** typical at 125%, 3.7 ms for the slowest 1%. At 200%: up to 5.7 ms, and 6.6 ms |
 | Start to visible | 400 ms or less | **about 200 ms**, 1.1 s at worst |
-| Installer | 15 MB or less | **4.1 MB** |
+| Installer | 15 MB or less | **4.4 MB** |
 
 Frames reaching the screen on time (PresentMon) and click to first frame have not been measured.
 

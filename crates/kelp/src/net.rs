@@ -1,4 +1,4 @@
-//! The only two places Kelp goes online, both off until turned on: lyrics and weather.
+//! Where Kelp goes online: for lyrics and weather, both off until turned on, for widgets that say so, and for new widgets when asked.
 use crate::{bus::{Bus, Event, Weather}, sys};
 use serde_json::Value;
 use std::ffi::c_void;
@@ -20,6 +20,8 @@ fn get(host: &str, path: &str) -> Option<(u32, Vec<u8>)> {
 }
 fn safe(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 fn json(host: &str, path: &str) -> Option<Value> { let (c, b) = get(host, path)?; (c == 200).then(|| serde_json::from_slice(&b).ok()).flatten() }
+/// What a widget asked for: JSON, or plain text as it is.
+pub fn page(url: &str) -> Option<Value> { let r = url.strip_prefix("https://")?; let (host, path) = r.find(['/', '?']).map_or((r, "/".to_string()), |i| (&r[..i], if r[i..].starts_with('?') { format!("/{}", &r[i..]) } else { r[i..].into() })); let (c, b) = get(host, &path)?; if c != 200 { return None; } serde_json::from_slice(&b).ok().or_else(|| (b.len() < 65_536).then(|| Value::String(String::from_utf8_lossy(&b).trim().to_string()))) }
 fn task(f: impl FnOnce() + Send + 'static) { let _ = std::thread::Builder::new().name("net".into()).stack_size(512 * 1024).spawn(f); }
 
 /// Looks in Kelp's own folder first. A song without timed words is remembered too, so it is asked about once.

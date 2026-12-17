@@ -1,0 +1,75 @@
+{
+ "kelp": 1,
+ "id": "year",
+ "name": "Year in pixels",
+ "about": "Every day of this year as one small square.",
+ "by": "Kelp",
+ "kind": "Time",
+ "icon": "squares-four",
+ "let": [
+  [
+   "n",
+   "days(year + '-01-01', today)"
+  ],
+  [
+   "all",
+   "days(year + '-01-01', (year + 1) + '-01-01')"
+  ],
+  [
+   "o",
+   "mod(days('1970-01-05', year + '-01-01'), 7)"
+  ]
+ ],
+ "show": [
+  {
+   "is": "text",
+   "x": 2,
+   "y": 14,
+   "text": "{year}",
+   "size": 22,
+   "colour": "foam",
+   "font": "sign"
+  },
+  {
+   "is": "text",
+   "x": 638,
+   "y": 14,
+   "text": "{all - n - 1} days left",
+   "size": 13,
+   "colour": "mist",
+   "font": "text",
+   "align": "right"
+  },
+  {
+   "is": "text",
+   "x": 70,
+   "y": 15,
+   "text": "{round((n + 1) / all * 100)}% done",
+   "size": 13,
+   "colour": "gold",
+   "font": "bold"
+  },
+  {
+   "is": "box",
+   "x": "1 + floor((i + 0 + o) / 7) * 12",
+   "y": "38 + mod(i + 0 + o, 7) * 18",
+   "w": 9,
+   "h": 14,
+   "round": 3,
+   "each": "183",
+   "colour": "{i + 0 == n ? 'orange' : i + 0 < n ? 'mint' : 'line'}",
+   "fade": "i + 0 < n ? 0.45 + 0.55 * rand(i + 0) : 1"
+  },
+  {
+   "is": "box",
+   "x": "1 + floor((i + 183 + o) / 7) * 12",
+   "y": "38 + mod(i + 183 + o, 7) * 18",
+   "w": 9,
+   "h": 14,
+   "round": 3,
+   "each": "all - 183",
+   "colour": "{i + 183 == n ? 'orange' : i + 183 < n ? 'mint' : 'line'}",
+   "fade": "i + 183 < n ? 0.45 + 0.55 * rand(i + 183) : 1"
+  }
+ ]
+}

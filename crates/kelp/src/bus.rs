@@ -15,6 +15,15 @@ pub enum Event {
     Camera(Option<String>),
     /// A photo or screenshot is in the Pouch and, maybe, in a file.
     Captured(Option<(Item, Option<String>)>, bool),
+    /// How much of an agent's plan is left.
+    Quota(Agent, crate::ask::Answer),
+    /// An answer for a widget: its id, the name it wants, the address, and what came back.
+    Got(String, String, String, Option<serde_json::Value>),
+    Made(u64, Result<Box<kelp_core::widget::Widget>, String>), Library(Option<Vec<kelp_core::widget::Widget>>),
+    /// The music players on this PC.
+    Players(Vec<kelp_core::settings::Seen>),
+    /// A picture of their own, ready to hang behind the music.
+    Scene(u64, Option<Box<kelp_ui::stage::Stage>>),
     /// The icon of a music player, as Windows shows it.
     Logo(String, Option<kelp_ui::Pixels>),
 }

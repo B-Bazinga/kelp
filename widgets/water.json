@@ -1,0 +1,211 @@
+{
+ "kelp": 1,
+ "id": "water",
+ "name": "Water",
+ "about": "Eight glasses a day. It starts over every morning.",
+ "by": "Kelp",
+ "kind": "Health",
+ "icon": "drop",
+ "keep": {
+  "n": 0,
+  "on_": "",
+  "goal": 8
+ },
+ "let": [
+  [
+   "had",
+   "on_ == today ? n : 0"
+  ],
+  [
+   "left",
+   "max(0, goal - had)"
+  ]
+ ],
+ "show": [
+  {
+   "is": "box",
+   "x": 0,
+   "y": 4,
+   "w": 168,
+   "h": 160,
+   "round": 16,
+   "colour": "slate"
+  },
+  {
+   "is": "box",
+   "x": 52,
+   "y": 24,
+   "w": 64,
+   "h": 112,
+   "round": 12,
+   "colour": "line"
+  },
+  {
+   "is": "box",
+   "x": 56,
+   "y": "132 - 104 * min(1, had / goal)",
+   "w": 56,
+   "h": "104 * min(1, had / goal)",
+   "round": 8,
+   "colour": "#4FB7C8",
+   "when": "had"
+  },
+  {
+   "is": "box",
+   "x": "62 + i * 14",
+   "y": "136 - 104 * min(1, had / goal) + mod(i, 2) * 5",
+   "w": 6,
+   "h": 6,
+   "round": 1,
+   "colour": "#BFEFF2",
+   "each": 4,
+   "when": "had"
+  },
+  {
+   "is": "text",
+   "x": 84,
+   "y": 152,
+   "text": "{round(had / goal * 100)}%",
+   "size": 11,
+   "colour": "mist",
+   "font": "time",
+   "align": "centre"
+  },
+  {
+   "is": "text",
+   "x": 192,
+   "y": 26,
+   "text": "{left ? left + (left == 1 ? ' glass to go' : ' glasses to go') : 'That is all of them'}",
+   "size": 22,
+   "colour": "foam",
+   "font": "sign"
+  },
+  {
+   "is": "text",
+   "x": 192,
+   "y": 50,
+   "text": "{had} of {goal} today",
+   "size": 13,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "box",
+   "x": "188 + i * 42",
+   "y": 70,
+   "w": 36,
+   "h": 42,
+   "round": 11,
+   "colour": "{i < had ? '#1F4F57' : 'line'}",
+   "each": "min(goal, 10)",
+   "say": "Glass {i + 1}",
+   "tap": {
+    "set": {
+     "n": "i + 1 == had ? i : i + 1",
+     "on_": "today"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": "206 + i * 42",
+   "y": 91,
+   "size": 18,
+   "icon": "drop",
+   "colour": "{i < had ? '#7FDCE6' : 'mist'}",
+   "fade": "i < had ? 1 : 0.45",
+   "each": "min(goal, 10)"
+  },
+  {
+   "is": "box",
+   "x": 188,
+   "y": 126,
+   "w": 120,
+   "h": 34,
+   "round": 11,
+   "colour": "foam",
+   "say": "One more glass",
+   "tap": {
+    "set": {
+     "n": "min(goal, had + 1)",
+     "on_": "today"
+    }
+   }
+  },
+  {
+   "is": "text",
+   "x": 248,
+   "y": 143,
+   "text": "One more",
+   "size": 13,
+   "colour": "dark",
+   "font": "bold",
+   "align": "centre"
+  },
+  {
+   "is": "text",
+   "x": 330,
+   "y": 143,
+   "text": "Goal",
+   "size": 13,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "box",
+   "x": 366,
+   "y": 130,
+   "w": 26,
+   "h": 26,
+   "round": 9,
+   "colour": "line",
+   "say": "Smaller goal",
+   "tap": {
+    "set": {
+     "goal": "max(4, goal - 1)"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": 379,
+   "y": 143,
+   "icon": "minus",
+   "size": 11,
+   "colour": "foam"
+  },
+  {
+   "is": "text",
+   "x": 410,
+   "y": 143,
+   "text": "{goal}",
+   "size": 13,
+   "colour": "foam",
+   "font": "time",
+   "align": "centre"
+  },
+  {
+   "is": "box",
+   "x": 428,
+   "y": 130,
+   "w": 26,
+   "h": 26,
+   "round": 9,
+   "colour": "line",
+   "say": "Bigger goal",
+   "tap": {
+    "set": {
+     "goal": "min(10, goal + 1)"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": 441,
+   "y": 143,
+   "icon": "plus",
+   "size": 11,
+   "colour": "foam"
+  }
+ ]
+}

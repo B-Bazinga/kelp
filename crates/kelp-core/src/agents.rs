@@ -2,7 +2,7 @@
 //! Two roads lead here: hooks from agents already open in a terminal, and ACP for sessions Kelp starts.
 use serde_json::{json, Map, Value};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Agent { Claude, Codex, Gemini, OpenCode, Other }
 impl Agent {
     pub const ALL: [Agent; 4] = [Agent::Claude, Agent::Codex, Agent::Gemini, Agent::OpenCode];

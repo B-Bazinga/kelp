@@ -1,0 +1,147 @@
+{
+ "kelp": 1,
+ "id": "money",
+ "name": "Money",
+ "about": "Turns one currency into three others, with the European Central Bank's daily rates.",
+ "by": "Kelp",
+ "kind": "Useful",
+ "icon": "currency-circle-dollar",
+ "keep": {
+  "amount": "100",
+  "from": "USD"
+ },
+ "fetch": {
+  "r": {
+   "url": "https://api.frankfurter.dev/v1/latest?base={upper(from)}&symbols=USD,EUR,GBP,INR,JPY",
+   "every": 3600
+  }
+ },
+ "sample": {
+  "r": {
+   "base": "USD",
+   "date": "2026-12-16",
+   "rates": {
+    "EUR": 0.93423,
+    "GBP": 0.78368,
+    "INR": 92.1,
+    "JPY": 162.01
+   }
+  }
+ },
+ "let": [
+  [
+   "codes",
+   "'USD,EUR,GBP,INR,JPY'"
+  ],
+  [
+   "me",
+   "mod(has(codes, upper(from)) ? (upper(from) == 'USD' ? 0 : upper(from) == 'EUR' ? 1 : upper(from) == 'GBP' ? 2 : upper(from) == 'INR' ? 3 : 4) : 0, 5)"
+  ]
+ ],
+ "show": [
+  {
+   "is": "box",
+   "x": 0,
+   "y": 4,
+   "w": 190,
+   "h": 160,
+   "round": 16,
+   "colour": "#12352E"
+  },
+  {
+   "is": "text",
+   "x": 16,
+   "y": 28,
+   "text": "I have",
+   "size": 13,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "input",
+   "x": 12,
+   "y": 44,
+   "w": 166,
+   "keep": "amount",
+   "hint": "100"
+  },
+  {
+   "is": "box",
+   "x": "12 + i * 33.6",
+   "y": 92,
+   "w": 30,
+   "h": 28,
+   "round": 8,
+   "each": 5,
+   "colour": "{i == me ? 'gold' : 'line'}",
+   "say": "{word(codes, i)}",
+   "tap": {
+    "set": {
+     "from": "word(codes, i)"
+    }
+   }
+  },
+  {
+   "is": "text",
+   "x": "27 + i * 33.6",
+   "y": 106,
+   "size": 9.5,
+   "font": "bold",
+   "align": "centre",
+   "each": 5,
+   "text": "{word(codes, i)}",
+   "colour": "{i == me ? 'dark' : 'foam'}"
+  },
+  {
+   "is": "text",
+   "x": 16,
+   "y": 144,
+   "text": "{r.date ? 'Rates of ' + r.date : 'Asking for the rates'}",
+   "size": 11.5,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "box",
+   "x": "206 + i * 110",
+   "y": 4,
+   "w": 102,
+   "h": 160,
+   "round": 16,
+   "each": 4,
+   "colour": "slate"
+  },
+  {
+   "is": "text",
+   "x": "220 + i * 110",
+   "y": 32,
+   "size": 13,
+   "font": "bold",
+   "colour": "gold",
+   "each": 4,
+   "text": "{word(codes, i >= me ? i + 1 : i)}"
+  },
+  {
+   "is": "text",
+   "x": "220 + i * 110",
+   "y": 84,
+   "size": 19,
+   "font": "time",
+   "colour": "foam",
+   "each": 4,
+   "w": 80,
+   "text": "{r.rates ? group(fixed(num(amount) * num(r.rates[word(codes, i >= me ? i + 1 : i)]), num(amount) * num(r.rates[word(codes, i >= me ? i + 1 : i)]) < 1000 ? 2 : 0)) : '...'}"
+  },
+  {
+   "is": "text",
+   "x": "220 + i * 110",
+   "y": 138,
+   "size": 11,
+   "font": "text",
+   "colour": "mist",
+   "each": 4,
+   "w": 80,
+   "text": "{word('US dollar,Euro,British pound,Indian rupee,Japanese yen', i >= me ? i + 1 : i)}"
+  }
+ ]
+}

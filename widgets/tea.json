@@ -1,0 +1,199 @@
+{
+ "kelp": 1,
+ "id": "tea",
+ "name": "Tea",
+ "about": "One tap starts the right timer for the tea in your cup.",
+ "by": "Kelp",
+ "kind": "Useful",
+ "icon": "coffee",
+ "show": [
+  {
+   "is": "box",
+   "x": 0,
+   "y": 4,
+   "w": 154,
+   "h": 160,
+   "round": 16,
+   "colour": "slate",
+   "say": "Green tea, 2 minutes",
+   "tap": {
+    "timer": "2m Green tea"
+   }
+  },
+  {
+   "is": "dot",
+   "x": 36,
+   "y": 42,
+   "r": 20,
+   "colour": "mint",
+   "fade": 0.2
+  },
+  {
+   "is": "icon",
+   "x": 36,
+   "y": 42,
+   "icon": "leaf",
+   "size": 20,
+   "colour": "mint"
+  },
+  {
+   "is": "text",
+   "x": 18,
+   "y": 94,
+   "text": "2:00",
+   "size": 30,
+   "colour": "foam",
+   "font": "time"
+  },
+  {
+   "is": "text",
+   "x": 18,
+   "y": 132,
+   "text": "Green",
+   "size": 15,
+   "colour": "mist",
+   "font": "bold"
+  },
+  {
+   "is": "box",
+   "x": 162,
+   "y": 4,
+   "w": 154,
+   "h": 160,
+   "round": 16,
+   "colour": "slate",
+   "say": "Oolong tea, 3 minutes",
+   "tap": {
+    "timer": "3m Oolong tea"
+   }
+  },
+  {
+   "is": "dot",
+   "x": 198,
+   "y": 42,
+   "r": 20,
+   "colour": "gold",
+   "fade": 0.2
+  },
+  {
+   "is": "icon",
+   "x": 198,
+   "y": 42,
+   "icon": "leaf",
+   "size": 20,
+   "colour": "gold"
+  },
+  {
+   "is": "text",
+   "x": 180,
+   "y": 94,
+   "text": "3:00",
+   "size": 30,
+   "colour": "foam",
+   "font": "time"
+  },
+  {
+   "is": "text",
+   "x": 180,
+   "y": 132,
+   "text": "Oolong",
+   "size": 15,
+   "colour": "mist",
+   "font": "bold"
+  },
+  {
+   "is": "box",
+   "x": 324,
+   "y": 4,
+   "w": 154,
+   "h": 160,
+   "round": 16,
+   "colour": "slate",
+   "say": "Black tea, 4 minutes",
+   "tap": {
+    "timer": "4m Black tea"
+   }
+  },
+  {
+   "is": "dot",
+   "x": 360,
+   "y": 42,
+   "r": 20,
+   "colour": "orange",
+   "fade": 0.2
+  },
+  {
+   "is": "icon",
+   "x": 360,
+   "y": 42,
+   "icon": "coffee",
+   "size": 20,
+   "colour": "orange"
+  },
+  {
+   "is": "text",
+   "x": 342,
+   "y": 94,
+   "text": "4:00",
+   "size": 30,
+   "colour": "foam",
+   "font": "time"
+  },
+  {
+   "is": "text",
+   "x": 342,
+   "y": 132,
+   "text": "Black",
+   "size": 15,
+   "colour": "mist",
+   "font": "bold"
+  },
+  {
+   "is": "box",
+   "x": 486,
+   "y": 4,
+   "w": 154,
+   "h": 160,
+   "round": 16,
+   "colour": "slate",
+   "say": "Herbal tea, 6 minutes",
+   "tap": {
+    "timer": "6m Herbal tea"
+   }
+  },
+  {
+   "is": "dot",
+   "x": 522,
+   "y": 42,
+   "r": 20,
+   "colour": "coral",
+   "fade": 0.2
+  },
+  {
+   "is": "icon",
+   "x": 522,
+   "y": 42,
+   "icon": "fire",
+   "size": 20,
+   "colour": "coral"
+  },
+  {
+   "is": "text",
+   "x": 504,
+   "y": 94,
+   "text": "6:00",
+   "size": 30,
+   "colour": "foam",
+   "font": "time"
+  },
+  {
+   "is": "text",
+   "x": 504,
+   "y": 132,
+   "text": "Herbal",
+   "size": 15,
+   "colour": "mist",
+   "font": "bold"
+  }
+ ]
+}

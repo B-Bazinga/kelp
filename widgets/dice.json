@@ -1,0 +1,108 @@
+{
+ "kelp": 1,
+ "id": "dice",
+ "name": "Dice",
+ "about": "Two dice for the board game whose dice went missing.",
+ "by": "Kelp",
+ "kind": "Fun",
+ "icon": "dice-five",
+ "keep": {
+  "a": 5,
+  "b": 2,
+  "n": 0
+ },
+ "let": [
+  [
+   "sum",
+   "a + b"
+  ]
+ ],
+ "show": [
+  {
+   "is": "box",
+   "x": 120,
+   "y": 22,
+   "w": 124,
+   "h": 124,
+   "round": 26,
+   "colour": "foam",
+   "say": "Roll the dice",
+   "tap": {
+    "set": {
+     "a": "floor(rand(now * 1.37) * 6) + 1",
+     "b": "floor(rand(now * 2.11 + 7) * 6) + 1",
+     "n": "n + 1"
+    }
+   }
+  },
+  {
+   "is": "box",
+   "x": 262,
+   "y": 22,
+   "w": 124,
+   "h": 124,
+   "round": 26,
+   "colour": "gold",
+   "say": "Roll the dice",
+   "tap": {
+    "set": {
+     "a": "floor(rand(now * 1.37) * 6) + 1",
+     "b": "floor(rand(now * 2.11 + 7) * 6) + 1",
+     "n": "n + 1"
+    }
+   }
+  },
+  {
+   "is": "dot",
+   "x": "120 + (i < 3 ? 32 : i == 3 ? 62 : 92)",
+   "y": "52 + (i == 3 ? 32 : mod(i > 3 ? i - 4 : i, 3) * 32)",
+   "r": 10,
+   "colour": "dark",
+   "each": 7,
+   "when": "i == 3 ? mod(a, 2) : (i == 0 || i == 6) ? a > 1 : (i == 2 || i == 4) ? a > 3 : a == 6"
+  },
+  {
+   "is": "dot",
+   "x": "262 + (i < 3 ? 32 : i == 3 ? 62 : 92)",
+   "y": "52 + (i == 3 ? 32 : mod(i > 3 ? i - 4 : i, 3) * 32)",
+   "r": 10,
+   "colour": "dark",
+   "each": 7,
+   "when": "i == 3 ? mod(b, 2) : (i == 0 || i == 6) ? b > 1 : (i == 2 || i == 4) ? b > 3 : b == 6"
+  },
+  {
+   "is": "text",
+   "x": 420,
+   "y": 62,
+   "text": "{sum}",
+   "size": 54,
+   "colour": "foam",
+   "font": "time"
+  },
+  {
+   "is": "text",
+   "x": 420,
+   "y": 104,
+   "text": "{a == b ? 'A pair!' : 'in total'}",
+   "size": 15,
+   "colour": "mint",
+   "font": "bold"
+  },
+  {
+   "is": "text",
+   "x": 420,
+   "y": 128,
+   "text": "{n ? n + (n == 1 ? ' roll' : ' rolls') : 'Tap a die to roll'}",
+   "size": 12.5,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "pebble",
+   "x": 56,
+   "y": 162,
+   "size": 1.1,
+   "move": "{a == b ? 'dance' : 'idle'}"
+  }
+ ]
+}

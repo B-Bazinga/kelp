@@ -3,6 +3,7 @@
 #![allow(clippy::too_many_arguments)]
 mod acp;
 mod app;
+mod ask;
 mod bus;
 mod cam;
 mod clip;
@@ -13,6 +14,7 @@ mod media;
 mod net;
 mod panels;
 mod notes;
+mod own;
 mod prefs;
 mod snip;
 mod sys;

@@ -1,0 +1,87 @@
+{
+ "kelp": 1,
+ "id": "moon",
+ "name": "Moon tonight",
+ "about": "The moon as it looks tonight, worked out on your own PC.",
+ "by": "Kelp",
+ "kind": "Nature",
+ "icon": "moon",
+ "let": [
+  [
+   "age",
+   "mod((now - 947182440) / 86400, 29.53059)"
+  ],
+  [
+   "p",
+   "age / 29.53059"
+  ],
+  [
+   "c",
+   "cos(p * 6.28319)"
+  ],
+  [
+   "lit",
+   "round((1 - c) / 2 * 100)"
+  ],
+  [
+   "full_in",
+   "mod(14.765 - age, 29.53059)"
+  ]
+ ],
+ "show": [
+  {
+   "is": "dot",
+   "x": "rand(i + 3) * 630 + 5",
+   "y": "rand(i * 7 + 1) * 160 + 4",
+   "r": "rand(i + 11) + 0.6",
+   "each": 46,
+   "colour": "foam",
+   "fade": "0.2 + 0.5 * rand(i * 3 + 5)"
+  },
+  {
+   "is": "box",
+   "x": "64 + mod(i, 14) * 10.5",
+   "y": "10 + floor(i / 14) * 10.5",
+   "w": 10,
+   "h": 10,
+   "round": 2,
+   "each": 196,
+   "when": "pow(mod(i, 14) - 6.5, 2) + pow(floor(i / 14) - 6.5, 2) < 50",
+   "colour": "{(p < 0.5 ? (mod(i, 14) - 6.5) / 7.1 > c * sqrt(1 - pow((floor(i / 14) - 6.5) / 7.1, 2)) : (mod(i, 14) - 6.5) / 7.1 < 0 - c * sqrt(1 - pow((floor(i / 14) - 6.5) / 7.1, 2))) ? (rand(i * 5 + 2) < 0.16 ? '#D9CFA4' : '#F6EFCB') : '#1A2523'}"
+  },
+  {
+   "is": "text",
+   "x": 260,
+   "y": 52,
+   "text": "{p < 0.03 || p > 0.97 ? 'New moon' : p < 0.22 ? 'Waxing crescent' : p < 0.28 ? 'First quarter' : p < 0.47 ? 'Waxing gibbous' : p < 0.53 ? 'Full moon' : p < 0.72 ? 'Waning gibbous' : p < 0.78 ? 'Last quarter' : 'Waning crescent'}",
+   "size": 28,
+   "colour": "foam",
+   "font": "sign"
+  },
+  {
+   "is": "text",
+   "x": 260,
+   "y": 84,
+   "text": "{lit}% lit",
+   "size": 15,
+   "colour": "gold",
+   "font": "bold"
+  },
+  {
+   "is": "text",
+   "x": 260,
+   "y": 108,
+   "text": "{p > 0.47 && p < 0.53 ? 'Look up tonight' : 'Full in ' + ceil(full_in) + (ceil(full_in) == 1 ? ' day' : ' days')}",
+   "size": 13,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "pebble",
+   "x": 560,
+   "y": 162,
+   "size": 1.1,
+   "move": "sleep"
+  }
+ ]
+}

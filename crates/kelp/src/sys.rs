@@ -154,6 +154,21 @@ pub fn logo(app: &str, size: i32) -> Option<kelp_ui::Pixels> {
 pub fn launch(what: &str) { if hands_off() { return; } let w = HSTRING::from(what); unsafe { ShellExecuteW(None, w!("open"), &w, None, None, SW_SHOWNORMAL); } }
 pub fn reveal(f: &str) { if hands_off() { return; } unsafe { let p = ILCreateFromPathW(&HSTRING::from(f)); if !p.is_null() { let _ = SHOpenFolderAndSelectItems(p, None, 0); ILFree(Some(p)); } } }
 pub fn pick_folder() -> Option<String> { if hands_off() { return None; } unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
+pub fn pick_file(what: PCWSTR, ends: PCWSTR) -> Option<String> { if hands_off() { return std::env::var("KELP_TEST_FILE").ok(); } unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: what, pszSpec: ends }]).ok()?; d.SetOptions(d.GetOptions().ok()? | FOS_FORCEFILESYSTEM).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
+pub fn pick_save(name: &str) -> Option<String> { if hands_off() { return None; } unsafe { let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Kelp widget"), pszSpec: w!("*.json") }]).ok()?; d.SetDefaultExtension(w!("json")).ok()?; d.SetFileName(&HSTRING::from(name)).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
+/// The music players Windows has in its list of programs, by the names people know them by.
+pub fn players() -> Vec<kelp_core::settings::Seen> {
+    const KNOWN: [&str; 24] = ["spotify", "apple music", "youtube music", "tidal", "deezer", "amazon music", "qobuz", "soundcloud", "itunes", "musicbee", "foobar2000", "aimp", "winamp", "plexamp", "cider", "vlc media player", "audacious", "strawberry", "dopamine", "nuclear", "mediamonkey", "jiosaavn", "gaana", "media player"];
+    let mut out: Vec<(usize, kelp_core::settings::Seen)> = vec![]; unsafe {
+        let Ok(dir) = SHGetKnownFolderItem::<IShellItem>(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) else { return vec![] }; let Ok(all) = dir.BindToHandler::<_, IEnumShellItems>(None, &BHID_EnumItems) else { return vec![] };
+        let word = |i: &IShellItem, k| { let p = i.GetDisplayName(k).ok()?; let s = p.to_string().ok(); CoTaskMemFree(Some(p.0 as _)); s };
+        loop { let mut one = [None]; let mut n = 0; if all.Next(&mut one, Some(&mut n)).is_err() || n == 0 { break; } let Some(i) = one[0].take() else { break }; let Some(name) = word(&i, SIGDN_NORMALDISPLAY) else { continue }; let low = name.to_lowercase(); if let Some(r) = KNOWN.iter().position(|k| *k == low || low.starts_with(k) && low.len() < k.len() + 8 && k.len() > 5) { if let Some(app) = word(&i, SIGDN_PARENTRELATIVEPARSING) { out.push((r, kelp_core::settings::Seen { app, name, ..Default::default() })); } } }
+    } out.sort_by_key(|o: &(usize, _)| o.0); out.into_iter().map(|o| o.1).collect()
+}
+/// Opens a player that is closed.
+pub fn open_player(app: &str) { launch(&if app.starts_with("https://") || app.contains(":\\") && !app.contains('!') { app.to_string() } else { format!("shell:AppsFolder\\{app}") }); }
+/// Sends a player the Play button of a keyboard, for the ones that tell Windows nothing before they have played.
+pub fn press_play(app: &str) -> bool { if hands_off() { return false; } unsafe { let Some(h) = player_window(app) else { return false }; PostMessageW(Some(h), WM_APPCOMMAND, WPARAM(h.0 as usize), LPARAM(46 << 16)).is_ok() } }
 pub fn pick_program() -> Option<String> { if hands_off() { return None; } unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") }]).ok()?; d.Show(None).ok()?; path_of(&d.GetResult().ok()?) } }
 unsafe fn path_of(i: &IShellItem) -> Option<String> { let p = i.GetDisplayName(SIGDN_FILESYSPATH).ok()?; let s = p.to_string().ok(); CoTaskMemFree(Some(p.0 as _)); s }
 

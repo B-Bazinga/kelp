@@ -19,6 +19,10 @@ ISLAND = {
     "doc_agents": ("tab-agents", "night_cove", 560, 1),
     "doc_waiting": ("pill-waiting", "night_cove", 250, 1.5),
     "doc_notes": ("pill-note", "cove_clear", 250, 1.5),
+    "doc_widgets": ("own-bar", "cove_clear", 560, 1),
+    "doc_left": ("quota-all", "cove_clear", 560, 1),
+    "doc_quiet": ("quiet-last", "cove_clear", 560, 1),
+    "doc_scene": ("scene-own-1", "night_cove", 560, 1),
 }
 
 
@@ -31,6 +35,8 @@ def painting(name, h):
 
 
 for name, (shot, back, h, k) in ISLAND.items():
+    if not (SHOTS / f"{shot}.png").exists():
+        continue  # only the pictures that were drawn again
     im = Image.open(SHOTS / f"{shot}.png").convert("RGBA")
     if k != 1:
         im = im.resize((round(im.width * k), round(im.height * k)), Image.Resampling.LANCZOS)

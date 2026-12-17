@@ -1,0 +1,97 @@
+{
+ "kelp": 1,
+ "id": "days-until",
+ "name": "Days until",
+ "about": "Counts down to the day you are looking forward to.",
+ "by": "Kelp",
+ "kind": "Time",
+ "icon": "calendar",
+ "keep": {
+  "what": "New Year",
+  "when_": "2027-01-01"
+ },
+ "let": [
+  [
+   "left",
+   "days(today, when_)"
+  ],
+  [
+   "ok",
+   "len(when_) == 10"
+  ]
+ ],
+ "show": [
+  {
+   "is": "box",
+   "x": 0,
+   "y": 4,
+   "w": 250,
+   "h": 160,
+   "round": 16,
+   "colour": "#12352E"
+  },
+  {
+   "is": "text",
+   "x": 125,
+   "y": 70,
+   "text": "{ok ? abs(left) : '?'}",
+   "size": 64,
+   "colour": "foam",
+   "font": "time",
+   "align": "centre",
+   "w": 236
+  },
+  {
+   "is": "text",
+   "x": 125,
+   "y": 128,
+   "text": "{!ok ? 'write the day like 2027-01-01' : left == 0 ? 'it is today' : (abs(left) == 1 ? 'day ' : 'days ') + (left < 0 ? 'ago' : 'to go')}",
+   "size": 13,
+   "colour": "gold",
+   "font": "bold",
+   "align": "centre",
+   "w": 236
+  },
+  {
+   "is": "text",
+   "x": 274,
+   "y": 20,
+   "text": "What",
+   "size": 12,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "input",
+   "x": 270,
+   "y": 32,
+   "w": 230,
+   "keep": "what",
+   "hint": "A trip, a birthday"
+  },
+  {
+   "is": "text",
+   "x": 274,
+   "y": 90,
+   "text": "On",
+   "size": 12,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "input",
+   "x": 270,
+   "y": 102,
+   "w": 140,
+   "keep": "when_",
+   "hint": "2027-01-01"
+  },
+  {
+   "is": "pebble",
+   "x": 575,
+   "y": 162,
+   "size": 1.4,
+   "move": "{left == 0 ? 'dance' : 'idle'}"
+  }
+ ]
+}

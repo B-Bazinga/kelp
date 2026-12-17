@@ -8,6 +8,7 @@ pub mod settings;
 pub mod sound;
 pub mod spring;
 pub mod timers;
+pub mod widget;
 
 /// `m:ss`, or `h:mm:ss` from one hour up.
 pub fn clock(ms: i64) -> String {

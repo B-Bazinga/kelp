@@ -1,0 +1,120 @@
+{
+ "kelp": 1,
+ "id": "feed-pebble",
+ "name": "Feed Pebble",
+ "about": "Pebble gets hungry. A clam now and then keeps the dancing going.",
+ "by": "Kelp",
+ "kind": "Fun",
+ "icon": "paw-print",
+ "keep": {
+  "fed": 0,
+  "n": 0
+ },
+ "let": [
+  [
+   "h",
+   "fed ? min(1, (now - fed) / 14400) : 0.8"
+  ],
+  [
+   "mood",
+   "now - fed < 12 ? 'dance' : h < 0.5 ? 'float' : h < 1 ? 'idle' : 'wave'"
+  ]
+ ],
+ "show": [
+  {
+   "is": "box",
+   "x": 0,
+   "y": 4,
+   "w": 300,
+   "h": 160,
+   "round": 16,
+   "colour": "#12352E"
+  },
+  {
+   "is": "pebble",
+   "x": 150,
+   "y": "mood == 'float' ? 140 : 160",
+   "size": 1.6,
+   "move": "{mood}"
+  },
+  {
+   "is": "text",
+   "x": 324,
+   "y": 28,
+   "text": "{h < 0.1 ? 'So full. So happy.' : h < 0.5 ? 'Floating along' : h < 1 ? 'Could eat a clam' : 'Very hungry!'}",
+   "size": 24,
+   "colour": "foam",
+   "font": "sign"
+  },
+  {
+   "is": "bar",
+   "x": 324,
+   "y": 52,
+   "w": 316,
+   "h": 20,
+   "cell": 8,
+   "value": "1 - h",
+   "colour": "{h < 0.5 ? 'mint' : h < 0.85 ? 'gold' : 'coral'}",
+   "back": "line"
+  },
+  {
+   "is": "text",
+   "x": 324,
+   "y": 90,
+   "text": "{n ? n + (n == 1 ? ' clam so far' : ' clams so far') : 'No clams yet'}",
+   "size": 12.5,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "box",
+   "x": 324,
+   "y": 118,
+   "w": 150,
+   "h": 38,
+   "round": 12,
+   "colour": "orange",
+   "say": "Give Pebble a clam",
+   "tap": {
+    "set": {
+     "fed": "now",
+     "n": "n + 1"
+    }
+   }
+  },
+  {
+   "is": "text",
+   "x": 399,
+   "y": 137,
+   "text": "Give a clam",
+   "size": 14,
+   "colour": "dark",
+   "font": "bold",
+   "align": "centre"
+  },
+  {
+   "is": "pixels",
+   "x": 500,
+   "y": 112,
+   "cell": 4,
+   "rows": [
+    "....acca....",
+    "..abacbaba..",
+    ".abababbaba.",
+    "aabababbabaa",
+    "abababbababa",
+    "aabababbabaa",
+    ".aababbabaa.",
+    "..aabaabaa..",
+    "....dddd....",
+    "...dddddd..."
+   ],
+   "dyes": {
+    "a": "#F2C6A0",
+    "b": "#D98E6A",
+    "c": "#F7E3CC",
+    "d": "#A55A42"
+   }
+  }
+ ]
+}

@@ -1,0 +1,139 @@
+{
+ "kelp": 1,
+ "id": "habits",
+ "name": "Habits",
+ "about": "Three habits, seven days. Tap a day to tick it off.",
+ "by": "Kelp",
+ "kind": "Health",
+ "icon": "check",
+ "keep": {
+  "a": "Read",
+  "b": "Move",
+  "c": "Stretch",
+  "week": 0,
+  "done": [],
+  "none": []
+ },
+ "let": [
+  [
+   "thisweek",
+   "floor(days('1970-01-05', today) / 7)"
+  ],
+  [
+   "d",
+   "week == thisweek ? done : none"
+  ],
+  [
+   "now_col",
+   "mod(weekday + 6, 7)"
+  ],
+  [
+   "total",
+   "num(d[0])+num(d[1])+num(d[2])+num(d[3])+num(d[4])+num(d[5])+num(d[6])+num(d[7])+num(d[8])+num(d[9])+num(d[10])+num(d[11])+num(d[12])+num(d[13])+num(d[14])+num(d[15])+num(d[16])+num(d[17])+num(d[18])+num(d[19])+num(d[20])"
+  ]
+ ],
+ "show": [
+  {
+   "is": "input",
+   "x": 0,
+   "y": 32,
+   "w": 120,
+   "keep": "a",
+   "hint": "First habit"
+  },
+  {
+   "is": "input",
+   "x": 0,
+   "y": 76,
+   "w": 120,
+   "keep": "b",
+   "hint": "Second habit"
+  },
+  {
+   "is": "input",
+   "x": 0,
+   "y": 120,
+   "w": 120,
+   "keep": "c",
+   "hint": "Third habit"
+  },
+  {
+   "is": "text",
+   "x": "157 + i * 46",
+   "y": 16,
+   "text": "{word('Mon,Tue,Wed,Thu,Fri,Sat,Sun', i)}",
+   "size": 11,
+   "font": "bold",
+   "align": "centre",
+   "colour": "{i == now_col ? 'gold' : 'mist'}",
+   "each": 7
+  },
+  {
+   "is": "box",
+   "x": "138 + mod(i, 7) * 46",
+   "y": "32 + floor(i / 7) * 44",
+   "w": 38,
+   "h": 34,
+   "round": 10,
+   "each": 21,
+   "colour": "{d[i] ? word('mint,gold,coral', floor(i / 7)) : 'line'}",
+   "fade": "d[i] ? 1 : mod(i, 7) > now_col ? 0.45 : 1",
+   "say": "{word(a + ',' + b + ',' + c, floor(i / 7))}, {word('Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday', mod(i, 7))}",
+   "tap": {
+    "set": {
+     "done": "put(d, i, 1 - num(d[i]))",
+     "week": "thisweek"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": "157 + mod(i, 7) * 46",
+   "y": "49 + floor(i / 7) * 44",
+   "size": 15,
+   "icon": "check",
+   "colour": "dark",
+   "each": 21,
+   "when": "d[i]"
+  },
+  {
+   "is": "box",
+   "x": 474,
+   "y": 4,
+   "w": 166,
+   "h": 160,
+   "round": 16,
+   "colour": "slate"
+  },
+  {
+   "is": "ring",
+   "x": 557,
+   "y": 68,
+   "r": 40,
+   "thick": 9,
+   "value": "total / 21",
+   "colour": "mint",
+   "back": "line"
+  },
+  {
+   "is": "text",
+   "x": 557,
+   "y": 68,
+   "text": "{total}",
+   "size": 24,
+   "colour": "foam",
+   "font": "time",
+   "align": "centre"
+  },
+  {
+   "is": "text",
+   "x": 557,
+   "y": 132,
+   "text": "of 21 this week",
+   "size": 12.5,
+   "colour": "mist",
+   "font": "text",
+   "align": "centre"
+  }
+ ]
+}

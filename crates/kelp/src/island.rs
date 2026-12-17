@@ -1,8 +1,8 @@
 //! The island: its sizes, how it moves between them, and what each one shows.
 use kelp_core::settings::Theme;
-use crate::{app::{Anchor, Kelp}, media::{Art, Do}, panels, sys};
-use kelp_core::{activity::Activity, clock, settings::Motion, spring::{clamp01, Feel, Spring, DRIFT, SETTLE, SURFACE}, timers::Kind};
-use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{self, Forest, Record}, sprites::{self, Sheet}, stage::Stage, theme::*, ui::{id, Cursor, Role, STRONG}, Font, Key, Style, Ui};
+use crate::{app::{Anchor, Kelp}, bus::Event, media::{Art, Do}, panels, sys};
+use kelp_core::{activity::Activity, clock, settings::{Motion, OwnScene}, spring::{clamp01, Feel, Spring, DRIFT, SETTLE, SURFACE}, timers::Kind};
+use kelp_ui::{gfx::key, host::defer, icons::{self, Icon}, record::{self, Forest, Record}, sprites::{self, Sheet}, stage::Stage, host, theme::*, ui::{id, Cursor, Role, STRONG}, Font, Key, Style, Ui};
 use std::{collections::HashMap, sync::Arc};
 
 /// The drawing area, and the line everything is centred on.
@@ -16,9 +16,11 @@ pub const TAB_AGENTS: usize = 3;
 pub const TAB_HOME: usize = 4;
 pub const TAB_SHOT: usize = 5;
 pub const TAB_NOTES: usize = 6;
-pub const TABS: usize = 7;
+/// Widgets people added come after Kelp's own tabs.
+pub const TAB_OWN: usize = 7;
+pub const TABS: usize = TAB_OWN + crate::own::MOST;
 /// The tabs that can change places, in the order `settings::TABS` names them. Notifications sit on the other side, behind the bell.
-pub const MOVABLE: [usize; TABS - 1] = [0, TAB_POUCH, TAB_SHOT, TAB_TIME, TAB_AGENTS, TAB_HOME];
+pub const MOVABLE: [usize; TAB_OWN - 1] = [0, TAB_POUCH, TAB_SHOT, TAB_TIME, TAB_AGENTS, TAB_HOME];
 /// A tab on its way to another place.
 pub struct Haul { pub tab: usize, /** Its left side when it was taken hold of. */ pub from: f32, pub moved: bool }
 /// Follows the hand closely while the island is carried.
@@ -37,27 +39,27 @@ pub struct Bubble { x: f32, y: f32, r: f32, v: f32, p: f32 }
 pub struct Isle {
     pub open: bool, pub by_hover: bool, pub by_key: bool, pub tab: usize, pub opened_at: f64, pub asked_at: f64, pub answered: Option<(bool, f64)>, pub caught: f64, pub open_after_catch: bool, cheer: f64,
     view: usize, fade: [f32; 8], w: Spring, h: Spring, r: Spring, pub openk: Spring, sat: Spring, hover_at: Option<f64>, away_at: Option<f64>,
-    pub viz: usize, vz: [Spring; 3], pub rec: Record, /** Where the needle rests, as a share of the record. */ arm: Spring, pub stage: Option<Stage>, pub grain: f32, /** The sleeve: its middle, width, height and corner. It travels between pill and panel. */ dx: Spring, dy: Spring, ds: Spring, dh: Spring, dr: Spring, forest: Forest, song: String, swap: Option<f64>, pub dir: f32, cover: Option<Arc<Art>>, old: Option<Arc<Art>>, mixed: f32, song_at: f64, pub accent: Colour, tint: Colour, acts: HashMap<&'static str, Act>, pub mixer: bool, pub voice_at: usize, pub loud: Option<f32>, pub scrub: Option<(i64, f64)>, pub grab: Option<f32>, pub line: Spring,
+    pub viz: usize, vz: [Spring; 3], pub rec: Record, /** Where the needle rests, as a share of the record. */ arm: Spring, pub stage: Option<Stage>, pub grain: f32, /** The own picture that is being read, and the one that could not be. */ pub scene_wait: u64, pub scene_bad: u64, /** The scene of this song, when every song has its own. */ pub tour: Option<(Theme, String)>, /** The sleeve: its middle, width, height and corner. It travels between pill and panel. */ dx: Spring, dy: Spring, ds: Spring, dh: Spring, dr: Spring, forest: Forest, song: String, swap: Option<f64>, pub dir: f32, cover: Option<Arc<Art>>, old: Option<Arc<Art>>, mixed: f32, song_at: f64, pub accent: Colour, tint: Colour, acts: HashMap<&'static str, Act>, pub mixer: bool, pub voice_at: usize, pub loud: Option<f32>, pub scrub: Option<(i64, f64)>, pub grab: Option<f32>, pub line: Spring,
     /** Where the middle and the top are, in screen pixels. */ mx: Spring, my: Spring, /** 0 while it hangs from the edge, 1 once it floats. */ free: Spring, /** Where it was taken hold of. */ pub carry: Option<(f32, f32)>, carried: bool, pub leaving: Option<f64>, pub pick: Option<usize>, pub to_find: bool, pub note_at: usize, pub flash: f64, pub seen: u64, detail: String,
-    /** The tabs from left to right. */ pub order: [usize; TABS - 1], pub haul: Option<Haul>, tabs: [f32; TABS], tabx: [Spring; TABS], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
+    /** The tabs from left to right. */ pub order: Vec<usize>, pub haul: Option<Haul>, tabs: [f32; TABS], tabx: [Spring; TABS], sea: Vec<f32>, seav: Vec<f32>, level: Spring, bub: Vec<Bubble>, seed: u32,
     words: [String; 8], clocks: String,
     pub filter: usize, pub find: String, pub scroll: Spring, pub copied: Option<(u64, f64)>, pub said: Option<(String, f64)>, pub typing: String, pub typo: bool, pub todo: String, pub todo_at: usize,
-    pub agent: Option<String>, pub new_agent: bool, pub which: usize, pub folder: String, pub task: String, pub trouble: String, pub reply: String, /** The process each agent runs in. */ pub owners: HashMap<String, u32>, pub windows: HashMap<String, (isize, Vec<u32>)>, pub read_at: Spring, pub list_at: usize, pub muted: Option<bool>,
+    pub agent: Option<String>, pub new_agent: bool, /** Showing how much of each plan is left. */ pub meters: bool, pub which: usize, pub folder: String, pub task: String, pub trouble: String, pub reply: String, /** The process each agent runs in. */ pub owners: HashMap<String, u32>, pub windows: HashMap<String, (isize, Vec<u32>)>, pub read_at: Spring, pub list_at: usize, pub muted: Option<bool>,
 }
 impl Isle {
     pub fn new(set: &kelp_core::settings::Settings) -> Isle {
         let s = |x, f| Spring::new(x, f); let viz = set.viz as usize; let mut vz = [s(0.0, SETTLE); 3]; vz[viz].jump(1.0); let mut fade = [0.0; 8]; fade[REST] = 1.0;
         Isle { open: false, by_hover: false, by_key: false, tab: TAB_HOME, opened_at: -9.0, asked_at: -9.0, answered: None, caught: -9.0, open_after_catch: false, cheer: -9.0, view: REST, fade, w: s(60.0, SURFACE), h: s(0.0, SURFACE), r: s(15.0, SURFACE), openk: s(0.0, SETTLE), sat: s(0.0, SETTLE), hover_at: None, away_at: None,
-            viz, vz, rec: Record::default(), arm: s(1.18, SETTLE), stage: None, grain: 0.8, dx: s(-74.0, SURFACE), dy: s(19.0, SURFACE), ds: s(0.0, SURFACE), dh: s(0.0, SURFACE), dr: s(8.0, SURFACE), forest: Forest::default(), song: String::new(), swap: None, dir: 1.0, cover: None, old: None, mixed: 1.0, song_at: -9.0, accent: GOLD, tint: MINT, acts: HashMap::new(), mixer: false, voice_at: 0, loud: None, scrub: None, grab: None, line: s(0.0, SURFACE),
+            viz, vz, rec: Record::default(), arm: s(1.18, SETTLE), stage: None, grain: 0.8, scene_wait: 0, scene_bad: 0, tour: None, dx: s(-74.0, SURFACE), dy: s(19.0, SURFACE), ds: s(0.0, SURFACE), dh: s(0.0, SURFACE), dr: s(8.0, SURFACE), forest: Forest::default(), song: String::new(), swap: None, dir: 1.0, cover: None, old: None, mixed: 1.0, song_at: -9.0, accent: GOLD, tint: MINT, acts: HashMap::new(), mixer: false, voice_at: 0, loud: None, scrub: None, grab: None, line: s(0.0, SURFACE),
             mx: s(0.0, SURFACE), my: s(0.0, SURFACE), free: s(0.0, SETTLE), carry: None, carried: false, leaving: None, pick: None, to_find: false, note_at: 0, flash: -9.0, seen: 0, detail: String::new(),
-            order: set.order().map(|i| MOVABLE[i]), haul: None, tabs: [0.0; TABS], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); TABS], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
-            filter: 0, find: String::new(), scroll: s(0.0, SETTLE), copied: None, said: None, typing: String::new(), typo: false, todo: String::new(), todo_at: 0, agent: None, new_agent: false, which: 0, folder: std::env::var("KELP_TEST_FOLDER").unwrap_or_default(), task: String::new(), trouble: String::new(), reply: String::new(), owners: HashMap::new(), windows: HashMap::new(), read_at: s(0.0, SETTLE), list_at: 0, muted: None }
+            order: MOVABLE.to_vec(), haul: None, tabs: [0.0; TABS], tabx: [s(0.0, Feel { k: 300.0, z: 0.74 }); TABS], sea: vec![0.0; 86], seav: vec![0.0; 86], level: s(0.0, DRIFT), bub: vec![], seed: 7, words: Default::default(), clocks: String::new(),
+            filter: 0, find: String::new(), scroll: s(0.0, SETTLE), copied: None, said: None, typing: String::new(), typo: false, todo: String::new(), todo_at: 0, agent: None, new_agent: false, meters: false, which: 0, folder: std::env::var("KELP_TEST_FOLDER").unwrap_or_default(), task: String::new(), trouble: String::new(), reply: String::new(), owners: HashMap::new(), windows: HashMap::new(), read_at: s(0.0, SETTLE), list_at: 0, muted: None }
     }
     pub fn show(&mut self, tab: usize, t: f64) { if !self.open { self.open = true; self.opened_at = t; self.tabs = [0.0; TABS]; self.tabs[tab] = 1.0; for x in &mut self.tabx { x.jump(0.0); } self.tab = tab; self.by_key = false; self.agent = None; self.new_agent = false; self.mixer = false; self.read_at.jump(0.0); } else { self.turn(tab); } }
     /// Puts it somewhere at once.
     pub fn settle(&mut self, a: Anchor) { self.mx.jump(a.mid); self.my.jump(a.top); self.free.jump(a.free as u8 as f32); }
     /// Where a tab sits, counted from the left.
-    pub fn seat(&self, tab: usize) -> usize { self.order.iter().position(|t| *t == tab).unwrap_or(TABS - 1) }
+    pub fn seat(&self, tab: usize) -> usize { self.order.iter().position(|t| *t == tab).unwrap_or(self.order.len()) }
     /// Puts a tab in another seat. The ones in between make room.
     pub fn reseat(&mut self, tab: usize, to: usize) -> bool { let from = self.seat(tab); if from == to || from.max(to) >= self.order.len() { return false; } if from < to { self.order[from..=to].rotate_left(1); } else { self.order[to..=from].rotate_right(1); } true }
     pub fn turn(&mut self, tab: usize) { if tab == self.tab { return; } self.leaving = None; if tab != TAB_POUCH { self.pick = None; } let d = if self.seat(tab) > self.seat(self.tab) { 1.0 } else { -1.0 }; self.tabx[self.tab].aim(-18.0 * d); self.tabx[tab].jump(26.0 * d).aim(0.0); self.tab = tab; self.answered = None; }
@@ -210,8 +212,8 @@ impl Kelp {
         let s = &mut self.isle; if s.open && s.by_hover { if ui.i.mouse.is_some() || ui.i.down { s.away_at = None; if ui.i.pressed { s.by_hover = false; } } else { let a = *s.away_at.get_or_insert(t); if t - a > 0.7 { self.shut(true); } else { ui.later(0.1); } } } else { s.away_at = None; }
     }
     fn keys(&mut self, ui: &mut Ui) {
-        if !self.isle.open { return; } if ui.i.key(Key::Escape) { if self.isle.new_agent { self.isle.new_agent = false; } else { self.shut(true); } return; }
-        for c in ui.i.text.clone().chars() { if let Some(n) = c.to_digit(10).filter(|n| (1..=TABS as u32).contains(n)) { let to = self.isle.order.get(n as usize - 1).copied().unwrap_or(TAB_NOTES); self.isle.turn(to); ui.animate(); } else if c == ' ' && self.isle.tab == 0 && ui.m.focus.is_none() { self.toggle_music(); } }
+        if !self.isle.open { return; } if ui.i.key(Key::Escape) { if self.isle.new_agent { self.isle.new_agent = false; } else if self.isle.meters && self.isle.tab == TAB_AGENTS { self.isle.meters = false; } else { self.shut(true); } return; }
+        for c in ui.i.text.clone().chars() { if let Some(n) = c.to_digit(10).filter(|n| (1..=self.isle.order.len() as u32 + 1).contains(n)) { let to = self.isle.order.get(n as usize - 1).copied().unwrap_or(TAB_NOTES); self.isle.turn(to); ui.animate(); } else if c == ' ' && self.isle.tab == 0 && ui.m.focus.is_none() { self.toggle_music(); } }
     }
 
     // ---------------------------------------------------------------- the record in its sleeve
@@ -239,23 +241,36 @@ impl Kelp {
         if w < 60.0 && w > 14.0 { if let Some(p) = self.player().cloned() { let (bx, by) = (l + w - 1.5, t + h - 2.0); let k = clamp01((60.0 - w) / 20.0); ui.p.save(); ui.p.fade(k); ui.p.dot(bx, by, 8.5, SLATE); self.logo(ui, &p, bx, by, 13.0, FOAM); ui.p.restore(); } }
     }
     /// The icon of the program a song comes from, as Windows shows it, or a drawn one until that is known.
-    pub fn logo(&self, ui: &mut Ui, p: &crate::media::Player, x: f32, y: f32, size: f32, c: Colour) {
-        if let Some(Some((n, px))) = self.logos.get(&p.app) { if let Some(pic) = ui.p.pic(key(("logo", *n)), || Some(px.clone())) { ui.p.image(&pic, (0.0, 0.0, pic.w, pic.h), (x - size / 2.0, y - size / 2.0, size, size), false); return; } } ui.p.icon(p.icon(), x, y, size, c);
+    pub fn logo(&self, ui: &mut Ui, p: &crate::media::Player, x: f32, y: f32, size: f32, c: Colour) { self.logo_of(ui, &p.app, p.icon(), x, y, size, c) }
+    pub fn logo_of(&self, ui: &mut Ui, app: &str, or: &'static Icon, x: f32, y: f32, size: f32, c: Colour) {
+        if let Some(Some((n, px))) = self.logos.get(app) { if let Some(pic) = ui.p.pic(key(("logo", *n)), || Some(px.clone())) { ui.p.image(&pic, (0.0, 0.0, pic.w, pic.h), (x - size / 2.0, y - size / 2.0, size, size), false); return; } } ui.p.icon(or, x, y, size, c);
     }
     pub fn cover_pic(&self, ui: &mut Ui) -> Option<kelp_ui::gfx::Pic> { let a = self.isle.cover.clone()?; ui.p.pic(a.id, || Some(a.px.clone())) }
 
     // ---------------------------------------------------------------- behind the open panel
     fn open_back(&mut self, ui: &mut Ui, b: &[f32], h: f32, o: f32, _playing: bool) {
         let t = ui.t; let a = self.isle.tabs[0] * o; let has = !self.players.is_empty();
-        let theme = self.set.theme; if !self.isle.open && a < 0.01 || !has || theme == Theme::Cover { if self.isle.stage.take().is_some() { ui.p.forget(key("stage")); } } else if a > 0.01 && self.isle.stage.as_ref().is_none_or(|s| s.theme != theme) { self.isle.stage = Stage::new(theme); self.isle.grain = 0.8; }
+        let (theme, own) = self.scene(); let tag = own.as_ref().map_or(key(theme as u8), Stage::tag);
+        if !self.isle.open && a < 0.01 || !has || theme == Theme::Cover { if self.isle.stage.take().is_some() { ui.p.forget(key("stage")); } } else if a > 0.01 && self.isle.stage.as_ref().is_none_or(|s| s.tag != tag) {
+            // Their own pictures are read and prepared by another thread. The scene before stays until then.
+            if let Some(o) = own { if self.isle.scene_wait != tag && self.isle.scene_bad != tag { self.isle.scene_wait = tag; let bus = self.bus.clone(); let make = move || kelp_ui::gfx::decode_file(&sys::home().join("scenes").join(&o.file).to_string_lossy(), 2400).and_then(|p| Stage::own(&p, &o)).map(Box::new); if self.demo { let s = make(); self.hang(tag, s); } else { let _ = std::thread::Builder::new().name("scene".into()).spawn(move || { unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED); } bus.send(Event::Scene(tag, make())); }); } } }
+            else { let s = Stage::new(theme).map(Box::new); self.hang(tag, s); }
+        }
         if a > 0.01 && has && self.isle.stage.is_some() {
-            ui.p.save(); ui.p.translate(CX - 340.0, h - OPEN_H); ui.p.fade(a); let calm = ui.still || self.motion != Motion::Full; let s = &mut self.isle; if let Some(g) = &mut s.stage { s.grain = g.draw(ui.p, 680.0, OPEN_H, &b[..32], t, calm); } let k2 = clamp01(s.vz[2].x); if k2 > 0.01 { s.forest.draw(ui.p, 680.0, OPEN_H, &b[..32], t, ui.dt, (0.57, 0.2), k2); } ui.p.restore(); if !calm { ui.later(1.0 / 24.0); }
+            ui.p.save(); ui.p.translate(CX - 340.0, h - OPEN_H); ui.p.fade(a); let calm = ui.still || self.motion != Motion::Full; let s = &mut self.isle; if let Some(g) = &mut s.stage { s.grain = g.draw(ui.p, 680.0, OPEN_H, &b[..32], t, calm); /* The icons of the bar need something dark behind them. */ if g.theme == Theme::Own { for i in 0..26 { ui.p.rect(0.0, i as f32 * 2.4, 680.0, 2.4, SLATE.a(0.72 * (1.0 - i as f32 / 26.0))); } } } let k2 = clamp01(s.vz[2].x); if k2 > 0.01 { s.forest.draw(ui.p, 680.0, OPEN_H, &b[..32], t, ui.dt, (0.57, 0.2), k2); } ui.p.restore(); if !calm { ui.later(1.0 / 24.0); }
         } else if a > 0.01 && has {
             ui.p.save(); ui.p.translate(CX - 340.0, 0.0); let (new, old, m) = (self.isle.cover.clone(), self.isle.old.clone(), self.isle.mixed); for (art, k) in [(old, if m < 1.0 { 1.0 } else { 0.0 }), (new, m)] { if let Some(g) = art.filter(|_| k > 0.0).and_then(|a| ui.p.pic(key(("glow", a.id)), || Some(a.glow.clone()))) { ui.p.save(); ui.p.fade(a * k); ui.p.image(&g, (0.5, 0.0, 67.0, 23.5), (-16.0, 0.0, 712.0, OPEN_H + 8.0), false); ui.p.restore(); } }
             ui.p.translate(0.0, h - OPEN_H); let s = &mut self.isle; let (k1, k2) = (clamp01(s.vz[1].x), clamp01(s.vz[2].x)); if k1 > 0.01 { record::tide(ui.p, 680.0, OPEN_H, &b[..32], t, s.tint, a * k1); } if k2 > 0.01 { s.forest.draw(ui.p, 680.0, OPEN_H, &b[..32], t, ui.dt, (0.57, 0.2), a * k2); } ui.p.restore();
         }
         let a = self.isle.tabs[TAB_TIME] * o; if a > 0.01 { self.water(ui, h, a); }
     }
+    /// The scene behind the music right now.
+    pub fn scene(&self) -> (Theme, Option<OwnScene>) { let (t, f) = match &self.isle.tour { Some((t, f)) if self.set.scene_per_song => (*t, f.as_str()), _ => (self.set.theme, self.set.own_scene.as_str()) }; if t != Theme::Own { return (t, None); } match self.set.scenes.iter().find(|s| s.file == f) { Some(s) => (Theme::Own, Some(s.clone())), None => (Theme::Sunset, None) } }
+    pub fn hang(&mut self, tag: u64, s: Option<Box<Stage>>) { self.isle.scene_wait = 0; match s { Some(s) => { self.isle.stage = Some(match &self.isle.stage { Some(old) => s.after(old), None => *s }); self.isle.grain = 0.8; } None => self.isle.scene_bad = tag } host::wake(crate::app::ISLAND); }
+    /// All scenes there are, Kelp's and their own.
+    pub fn scenes(&self) -> Vec<(Theme, String)> { Theme::ALL.into_iter().map(|t| (t, String::new())).chain(self.set.scenes.iter().map(|s| (Theme::Own, s.file.clone()))).collect() }
+    /// A new song gets a scene it did not just have. The same song finds the same one when it can.
+    pub fn next_scene(&mut self, song: &str) { let mut all = self.scenes(); all.remove(0); if all.is_empty() { return; } let now = self.isle.tour.clone(); let mut i = (key(song) % all.len() as u64) as usize; if Some(&all[i]) == now.as_ref() { i = (i + 1) % all.len(); } self.isle.tour = Some(all.swap_remove(i)); }
     /// The panel is a tank that drains as the timer runs. Touch it and it moves.
     fn water(&mut self, ui: &mut Ui, h: f32, a: f32) {
         let now = sys::now(); let (level, running) = self.timers.main(now).map_or((0.0, false), |x| (if x.kind == Kind::Stopwatch { 0.28 } else { x.level(now) }, x.running())); let s = &mut self.isle; let x0 = CX - 340.0; let n = s.sea.len();

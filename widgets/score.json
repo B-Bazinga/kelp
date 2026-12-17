@@ -1,0 +1,211 @@
+{
+ "kelp": 1,
+ "id": "score",
+ "name": "Score",
+ "about": "Keeps score for two. No more arguing about who was ahead.",
+ "by": "Kelp",
+ "kind": "Fun",
+ "icon": "trophy",
+ "keep": {
+  "a": "Home",
+  "b": "Away",
+  "x": 0,
+  "y_": 0
+ },
+ "show": [
+  {
+   "is": "box",
+   "x": 0,
+   "y": 4,
+   "w": 250,
+   "h": 160,
+   "round": 16,
+   "colour": "#12352E"
+  },
+  {
+   "is": "input",
+   "x": 12,
+   "y": 14,
+   "w": 150,
+   "keep": "a",
+   "hint": "Name"
+  },
+  {
+   "is": "text",
+   "x": 82,
+   "y": 106,
+   "text": "{x}",
+   "size": 66,
+   "colour": "foam",
+   "font": "time",
+   "align": "centre",
+   "w": 140
+  },
+  {
+   "is": "box",
+   "x": 174,
+   "y": 14,
+   "w": 64,
+   "h": 86,
+   "round": 16,
+   "colour": "foam",
+   "say": "One more",
+   "tap": {
+    "set": {
+     "x": "x + 1"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": 206,
+   "y": 57,
+   "icon": "plus",
+   "size": 24,
+   "colour": "dark"
+  },
+  {
+   "is": "box",
+   "x": 174,
+   "y": 108,
+   "w": 64,
+   "h": 44,
+   "round": 14,
+   "colour": "line",
+   "say": "One less",
+   "tap": {
+    "set": {
+     "x": "max(0, x - 1)"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": 206,
+   "y": 130,
+   "icon": "minus",
+   "size": 16,
+   "colour": "foam"
+  },
+  {
+   "is": "box",
+   "x": 390,
+   "y": 4,
+   "w": 250,
+   "h": 160,
+   "round": 16,
+   "colour": "#4A2419"
+  },
+  {
+   "is": "input",
+   "x": 402,
+   "y": 14,
+   "w": 150,
+   "keep": "b",
+   "hint": "Name"
+  },
+  {
+   "is": "text",
+   "x": 472,
+   "y": 106,
+   "text": "{y_}",
+   "size": 66,
+   "colour": "foam",
+   "font": "time",
+   "align": "centre",
+   "w": 140
+  },
+  {
+   "is": "box",
+   "x": 564,
+   "y": 14,
+   "w": 64,
+   "h": 86,
+   "round": 16,
+   "colour": "foam",
+   "say": "One more",
+   "tap": {
+    "set": {
+     "y_": "y_ + 1"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": 596,
+   "y": 57,
+   "icon": "plus",
+   "size": 24,
+   "colour": "dark"
+  },
+  {
+   "is": "box",
+   "x": 564,
+   "y": 108,
+   "w": 64,
+   "h": 44,
+   "round": 14,
+   "colour": "line",
+   "say": "One less",
+   "tap": {
+    "set": {
+     "y_": "max(0, y_ - 1)"
+    }
+   }
+  },
+  {
+   "is": "icon",
+   "x": 596,
+   "y": 130,
+   "icon": "minus",
+   "size": 16,
+   "colour": "foam"
+  },
+  {
+   "is": "icon",
+   "x": 320,
+   "y": 48,
+   "icon": "trophy",
+   "size": 34,
+   "colour": "gold",
+   "when": "x != y_"
+  },
+  {
+   "is": "text",
+   "x": 320,
+   "y": 86,
+   "text": "{x == y_ ? 'Even' : (x > y_ ? a : b) + ' leads'}",
+   "size": 14,
+   "colour": "foam",
+   "font": "bold",
+   "align": "centre",
+   "w": 124
+  },
+  {
+   "is": "box",
+   "x": 278,
+   "y": 118,
+   "w": 84,
+   "h": 34,
+   "round": 11,
+   "colour": "line",
+   "say": "Start over",
+   "tap": {
+    "set": {
+     "x": "0",
+     "y_": "0"
+    }
+   }
+  },
+  {
+   "is": "text",
+   "x": 320,
+   "y": 135,
+   "text": "Start over",
+   "size": 12.5,
+   "colour": "foam",
+   "font": "bold",
+   "align": "centre"
+  }
+ ]
+}

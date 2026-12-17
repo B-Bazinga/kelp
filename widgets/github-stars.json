@@ -1,0 +1,167 @@
+{
+ "kelp": 1,
+ "id": "github-stars",
+ "name": "GitHub stars",
+ "about": "Keeps an eye on one repository: stars, forks and open issues.",
+ "by": "Kelp",
+ "kind": "Coding",
+ "icon": "github-logo",
+ "keep": {
+  "owner": "rust-lang",
+  "repo": "rust"
+ },
+ "fetch": {
+  "g": {
+   "url": "https://api.github.com/repos/{owner}/{repo}",
+   "every": 900
+  }
+ },
+ "sample": {
+  "g": {
+   "full_name": "rust-lang/rust",
+   "stargazers_count": 108412,
+   "forks_count": 14210,
+   "open_issues_count": 11302,
+   "language": "Rust"
+  }
+ },
+ "show": [
+  {
+   "is": "text",
+   "x": 4,
+   "y": 16,
+   "text": "Owner",
+   "size": 12,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "input",
+   "x": 0,
+   "y": 28,
+   "w": 180,
+   "keep": "owner",
+   "hint": "Owner"
+  },
+  {
+   "is": "text",
+   "x": 4,
+   "y": 84,
+   "text": "Repository",
+   "size": 12,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "input",
+   "x": 0,
+   "y": 96,
+   "w": 180,
+   "keep": "repo",
+   "hint": "Repository"
+  },
+  {
+   "is": "text",
+   "x": 4,
+   "y": 148,
+   "text": "{g.language ? 'Mostly ' + g.language : ''}",
+   "size": 12,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "box",
+   "x": 198,
+   "y": 4,
+   "w": 230,
+   "h": 160,
+   "round": 16,
+   "colour": "#12352E",
+   "say": "Open it on GitHub",
+   "tap": {
+    "open": "https://github.com/{owner}/{repo}"
+   }
+  },
+  {
+   "is": "icon",
+   "x": 228,
+   "y": 38,
+   "icon": "star",
+   "size": 24,
+   "colour": "gold"
+  },
+  {
+   "is": "text",
+   "x": 214,
+   "y": 92,
+   "text": "{g.stargazers_count + '' ? group(g.stargazers_count) : '...'}",
+   "size": 40,
+   "colour": "foam",
+   "font": "time",
+   "w": 204
+  },
+  {
+   "is": "text",
+   "x": 216,
+   "y": 136,
+   "text": "stars",
+   "size": 13,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "box",
+   "x": 440,
+   "y": 4,
+   "w": 200,
+   "h": 76,
+   "round": 16,
+   "colour": "slate"
+  },
+  {
+   "is": "text",
+   "x": 456,
+   "y": 32,
+   "text": "{g ? group(g.forks_count) : '...'}",
+   "size": 22,
+   "colour": "foam",
+   "font": "time"
+  },
+  {
+   "is": "text",
+   "x": 456,
+   "y": 58,
+   "text": "forks",
+   "size": 12,
+   "colour": "mist",
+   "font": "text"
+  },
+  {
+   "is": "box",
+   "x": 440,
+   "y": 88,
+   "w": 200,
+   "h": 76,
+   "round": 16,
+   "colour": "slate"
+  },
+  {
+   "is": "text",
+   "x": 456,
+   "y": 116,
+   "text": "{g ? group(g.open_issues_count) : '...'}",
+   "size": 22,
+   "colour": "foam",
+   "font": "time"
+  },
+  {
+   "is": "text",
+   "x": 456,
+   "y": 142,
+   "text": "open issues",
+   "size": 12,
+   "colour": "mist",
+   "font": "text"
+  }
+ ]
+}

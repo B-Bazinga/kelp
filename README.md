@@ -25,15 +25,16 @@ To remove Kelp, use **Installed apps** in Windows settings. It takes its own lin
 
 ## Use
 
-Click the island, or press `Alt+Shift+K`. `1` to `7` switch tabs and `Esc` closes it. Drag the icons in the open island to put the tabs in your own order. Right-click the tray icon for the rest.
+Click the island, or press `Alt+Shift+K`. `1` to `9` switch tabs and `Esc` closes it. Drag the icons in the open island to put the tabs in your own order, right-click one to take it out, and press the plus to add a widget. Right-click the tray icon for the rest.
 
 | Tab | What is there |
 |---|---|
-| **Now** | Whatever is playing, from Spotify, a browser or any other player: cover, controls and a record you can scratch. Three visualizers, lyrics if you turn them on, and a volume slider for every app that makes sound |
+| **Now** | Whatever is playing, from Spotify, a browser or any other player: cover, controls and a record you can scratch. Three visualizers, lyrics if you turn them on, and a volume slider for every app that makes sound. When nothing plays, it starts your player. Scenes behind the music, your own pictures too, and a new one for every song if you like |
 | **Pouch** | Files dropped on the island, and clipboard history (on from the start; turn it off under **Settings, Pouch**) |
 | **Time** | Focus rounds, countdowns, stopwatches and alarms. Type `25m tea` or `at 17:30` |
-| **Agents** | What your coding agents are doing, and their questions |
+| **Agents** | What your coding agents are doing, their questions, and how much of your Claude and Codex plans is left |
 | **Home** | Clock, weather, to-dos |
+| **Widgets** | Anything you add under **Settings, Widgets**: from the library, from a file, or made by Claude Code from one sentence |
 
 In a terminal: `kelp open`, `kelp timer 25m tea`, `kelp settings`, `kelp quit`.
 
@@ -50,9 +51,13 @@ Connect them under **Settings, Agents**. Kelp shows the exact change before it w
 
 Kelp never approves anything by itself. If Kelp is closed, agents ask in the terminal as usual.
 
+### Widgets
+
+A widget is one JSON file that says what to draw. It cannot run code or read files. [widgets/FORMAT.md](widgets/FORMAT.md) is the whole format, and the library is the rest of that folder. To add one to the library, put its file there, run `python tooling/widgets.py`, and open a pull request.
+
 ## Privacy
 
-Everything stays on your PC, in `%APPDATA%\Kelp`. The Pouch and clipboard history are locked to your Windows account. Kelp goes online for two things, both off until you turn them on: lyrics (title and artist, to lrclib.net) and weather (your place, to open-meteo.com).
+Everything stays on your PC, in `%APPDATA%\Kelp`. The Pouch and clipboard history are locked to your Windows account. Kelp goes online for lyrics (title and artist, to lrclib.net), weather (your place, to open-meteo.com), widgets that name an address, and **Look for new ones** in the widget library. Nothing of that happens until you turn it on, add it or press it. The plan meters ask the `claude` and `codex` programs on your PC, which ask their own services. They never read your sign-in files.
 
 ## Build
 
@@ -71,10 +76,11 @@ bash tooling/shots.sh out  # a picture of every view
 | `crates/kelp` | The app |
 | `crates/kelp-link`, `crates/kelp-cli` | The private pipe, and the `kelp` command |
 | `crates/kelp-setup` | Installer and uninstaller |
+| `widgets` | The widget library and its format |
 
 ### The website
 
-`site/` holds the landing page and the guide (React, built to plain files in `site/dist`). `npm run build` there also copies the installer from `dist/`. The address of the repository is in one place, `site/src/config.ts`; the star count next to the GitHub logo reads it live and shows up once the repository is public.
+`site/` holds the landing page and the guide (React, built to plain files in `site/dist`). `node check-widgets.mjs` there checks that the page reads every widget the way the app does. `npm run build` also copies the installer from `dist/`. The address of the repository is in one place, `site/src/config.ts`; the star count next to the GitHub logo reads it live and shows up once the repository is public.
 
 [docs/PRD.md](docs/PRD.md) says what Kelp is for, what is built and what is not. [design.md](design.md) says how it should look and move.
 
