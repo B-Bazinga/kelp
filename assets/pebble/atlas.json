@@ -1,250 +1,290 @@
 {
-  "float": {
-    "file": "float.png",
-    "frames": 52,
-    "width": 136,
-    "height": 64,
-    "fps": 12.0,
-    "loop": true,
-    "x": 41,
-    "y": 27
-  },
-  "float_s": {
-    "file": "float_s.png",
-    "frames": 52,
-    "width": 59,
-    "height": 28,
-    "fps": 12.0,
-    "loop": true,
-    "x": 18,
-    "y": 12
-  },
-  "swim": {
-    "file": "swim.png",
-    "frames": 30,
-    "width": 106,
-    "height": 42,
-    "fps": 12.0,
-    "loop": true,
-    "x": 11,
-    "y": 19
-  },
-  "swim_s": {
-    "file": "swim_s.png",
-    "frames": 30,
-    "width": 76,
-    "height": 30,
-    "fps": 12.0,
-    "loop": true,
-    "x": 8,
-    "y": 14
-  },
-  "idle": {
-    "file": "idle.png",
-    "frames": 29,
-    "width": 67,
-    "height": 86,
-    "fps": 12.0,
-    "loop": true,
-    "x": 77,
-    "y": 18
-  },
-  "idle_s": {
-    "file": "idle_s.png",
-    "frames": 29,
-    "width": 37,
-    "height": 48,
-    "fps": 12.0,
-    "loop": true,
-    "x": 43,
-    "y": 10
-  },
-  "wave": {
-    "file": "wave.png",
-    "frames": 40,
-    "width": 69,
-    "height": 86,
-    "fps": 12.0,
-    "loop": false,
-    "x": 75,
-    "y": 18
-  },
-  "wave_s": {
-    "file": "wave_s.png",
-    "frames": 40,
-    "width": 38,
-    "height": 48,
-    "fps": 12.0,
-    "loop": false,
-    "x": 42,
-    "y": 10
-  },
-  "groove": {
-    "file": "groove.png",
-    "frames": 32,
-    "width": 72,
-    "height": 86,
-    "fps": 12.0,
-    "loop": true,
-    "x": 72,
-    "y": 18
-  },
-  "groove_s": {
-    "file": "groove_s.png",
-    "frames": 32,
-    "width": 40,
-    "height": 48,
-    "fps": 12.0,
-    "loop": true,
-    "x": 40,
-    "y": 10
-  },
-  "work": {
-    "file": "work.png",
-    "frames": 27,
-    "width": 78,
-    "height": 78,
-    "fps": 12.0,
-    "loop": true,
-    "x": 62,
-    "y": 24
-  },
-  "work_s": {
-    "file": "work_s.png",
-    "frames": 27,
-    "width": 45,
-    "height": 46,
-    "fps": 12.0,
-    "loop": true,
-    "x": 37,
-    "y": 14
-  },
-  "nap": {
-    "file": "nap.png",
-    "frames": 29,
-    "width": 81,
-    "height": 89,
-    "fps": 12.0,
-    "loop": false,
-    "x": 61,
-    "y": 21
-  },
-  "nap_s": {
-    "file": "nap_s.png",
-    "frames": 29,
-    "width": 42,
-    "height": 46,
-    "fps": 12.0,
-    "loop": false,
-    "x": 31,
-    "y": 11
-  },
-  "sleep": {
-    "file": "sleep.png",
-    "frames": 10,
-    "width": 80,
-    "height": 57,
-    "fps": 6.0,
-    "loop": true,
-    "x": 62,
-    "y": 47
-  },
-  "sleep_s": {
-    "file": "sleep_s.png",
-    "frames": 10,
-    "width": 34,
-    "height": 24,
-    "fps": 6.0,
-    "loop": true,
-    "x": 26,
-    "y": 20
-  },
-  "kelp_a": {
-    "file": "kelp_a.png",
-    "frames": 1,
-    "width": 39,
-    "height": 173,
-    "fps": 1,
-    "loop": true
-  },
-  "kelp_a_s": {
-    "file": "kelp_a_s.png",
-    "frames": 1,
-    "width": 14,
-    "height": 64,
-    "fps": 1,
-    "loop": true
-  },
-  "kelp_b": {
-    "file": "kelp_b.png",
-    "frames": 1,
-    "width": 39,
-    "height": 155,
-    "fps": 1,
-    "loop": true
-  },
-  "kelp_b_s": {
-    "file": "kelp_b_s.png",
-    "frames": 1,
-    "width": 14,
-    "height": 57,
-    "fps": 1,
-    "loop": true
-  },
-  "kelp_c": {
-    "file": "kelp_c.png",
-    "frames": 1,
-    "width": 37,
-    "height": 138,
-    "fps": 1,
-    "loop": true
-  },
-  "kelp_c_s": {
-    "file": "kelp_c_s.png",
-    "frames": 1,
-    "width": 14,
-    "height": 50,
-    "fps": 1,
-    "loop": true
-  },
-  "phones": {
-    "file": "phones.png",
-    "frames": 31,
-    "width": 83,
-    "height": 97,
-    "fps": 12.0,
-    "loop": false,
-    "x": 57,
-    "y": 10
-  },
-  "phones_s": {
-    "file": "phones_s.png",
-    "frames": 31,
-    "width": 41,
-    "height": 48,
-    "fps": 12.0,
-    "loop": false,
-    "x": 28,
-    "y": 5
-  },
-  "dance": {
-    "file": "dance.png",
-    "frames": 24,
-    "width": 79,
-    "height": 94,
-    "fps": 12.0,
-    "loop": true,
-    "x": 50,
-    "y": 13
-  },
-  "dance_s": {
-    "file": "dance_s.png",
-    "frames": 24,
-    "width": 41,
-    "height": 48,
-    "fps": 12.0,
-    "loop": true,
-    "x": 25,
-    "y": 7
-  }
+ "float": {
+  "file": "float.png",
+  "frames": 48,
+  "width": 133,
+  "height": 46,
+  "fps": 12.0,
+  "loop": true,
+  "x": 7,
+  "y": 17,
+  "mid": 0.0,
+  "sea": 13
+ },
+ "float_s": {
+  "file": "float_s.png",
+  "frames": 48,
+  "width": 81,
+  "height": 28,
+  "fps": 12.0,
+  "loop": true,
+  "x": 4,
+  "y": 10,
+  "mid": 0.0,
+  "sea": 8
+ },
+ "swim": {
+  "file": "swim.png",
+  "frames": 24,
+  "width": 127,
+  "height": 53,
+  "fps": 18.0,
+  "loop": true,
+  "x": 12,
+  "y": 13,
+  "mid": 0.0,
+  "sea": 18
+ },
+ "swim_s": {
+  "file": "swim_s.png",
+  "frames": 24,
+  "width": 78,
+  "height": 33,
+  "fps": 18.0,
+  "loop": true,
+  "x": 6,
+  "y": 7,
+  "mid": 0.0,
+  "sea": 11
+ },
+ "idle": {
+  "file": "idle.png",
+  "frames": 48,
+  "width": 81,
+  "height": 99,
+  "fps": 12.0,
+  "loop": true,
+  "x": 24,
+  "y": 34,
+  "mid": 8.5,
+  "sea": 2
+ },
+ "idle_s": {
+  "file": "idle_s.png",
+  "frames": 48,
+  "width": 50,
+  "height": 61,
+  "fps": 12.0,
+  "loop": true,
+  "x": 14,
+  "y": 20,
+  "mid": 5.0,
+  "sea": 2
+ },
+ "wave": {
+  "file": "wave.png",
+  "frames": 40,
+  "width": 83,
+  "height": 99,
+  "fps": 16.0,
+  "loop": false,
+  "x": 22,
+  "y": 34,
+  "mid": 7.5,
+  "sea": 2
+ },
+ "wave_s": {
+  "file": "wave_s.png",
+  "frames": 40,
+  "width": 51,
+  "height": 61,
+  "fps": 16.0,
+  "loop": false,
+  "x": 13,
+  "y": 20,
+  "mid": 4.5,
+  "sea": 2
+ },
+ "groove": {
+  "file": "groove.png",
+  "frames": 20,
+  "width": 92,
+  "height": 104,
+  "fps": 18.0,
+  "loop": true,
+  "x": 15,
+  "y": 29,
+  "mid": 5.0,
+  "sea": 2
+ },
+ "groove_s": {
+  "file": "groove_s.png",
+  "frames": 20,
+  "width": 56,
+  "height": 64,
+  "fps": 18.0,
+  "loop": true,
+  "x": 9,
+  "y": 17,
+  "mid": 3.0,
+  "sea": 2
+ },
+ "work": {
+  "file": "work.png",
+  "frames": 40,
+  "width": 83,
+  "height": 97,
+  "fps": 14.0,
+  "loop": true,
+  "x": 22,
+  "y": 36,
+  "mid": 7.5,
+  "sea": 2
+ },
+ "work_s": {
+  "file": "work_s.png",
+  "frames": 40,
+  "width": 51,
+  "height": 59,
+  "fps": 14.0,
+  "loop": true,
+  "x": 13,
+  "y": 22,
+  "mid": 4.5,
+  "sea": 2
+ },
+ "nap": {
+  "file": "nap.png",
+  "frames": 52,
+  "width": 82,
+  "height": 101,
+  "fps": 12.0,
+  "loop": true,
+  "x": 23,
+  "y": 32,
+  "mid": 8.0,
+  "sea": 2
+ },
+ "nap_s": {
+  "file": "nap_s.png",
+  "frames": 52,
+  "width": 51,
+  "height": 62,
+  "fps": 12.0,
+  "loop": true,
+  "x": 13,
+  "y": 19,
+  "mid": 4.5,
+  "sea": 2
+ },
+ "sleep": {
+  "file": "sleep.png",
+  "frames": 40,
+  "width": 133,
+  "height": 61,
+  "fps": 8.0,
+  "loop": true,
+  "x": 7,
+  "y": 2,
+  "mid": 0.0,
+  "sea": 13
+ },
+ "sleep_s": {
+  "file": "sleep_s.png",
+  "frames": 40,
+  "width": 81,
+  "height": 37,
+  "fps": 8.0,
+  "loop": true,
+  "x": 4,
+  "y": 1,
+  "mid": 0.0,
+  "sea": 8
+ },
+ "kelp_a": {
+  "file": "kelp_a.png",
+  "frames": 1,
+  "width": 39,
+  "height": 173,
+  "fps": 1,
+  "loop": true
+ },
+ "kelp_a_s": {
+  "file": "kelp_a_s.png",
+  "frames": 1,
+  "width": 14,
+  "height": 64,
+  "fps": 1,
+  "loop": true
+ },
+ "kelp_b": {
+  "file": "kelp_b.png",
+  "frames": 1,
+  "width": 39,
+  "height": 155,
+  "fps": 1,
+  "loop": true
+ },
+ "kelp_b_s": {
+  "file": "kelp_b_s.png",
+  "frames": 1,
+  "width": 14,
+  "height": 57,
+  "fps": 1,
+  "loop": true
+ },
+ "kelp_c": {
+  "file": "kelp_c.png",
+  "frames": 1,
+  "width": 37,
+  "height": 138,
+  "fps": 1,
+  "loop": true
+ },
+ "kelp_c_s": {
+  "file": "kelp_c_s.png",
+  "frames": 1,
+  "width": 14,
+  "height": 50,
+  "fps": 1,
+  "loop": true
+ },
+ "phones": {
+  "file": "phones.png",
+  "frames": 34,
+  "width": 89,
+  "height": 133,
+  "fps": 16.0,
+  "loop": false,
+  "x": 16,
+  "y": 0,
+  "mid": 4.5,
+  "sea": 2
+ },
+ "phones_s": {
+  "file": "phones_s.png",
+  "frames": 34,
+  "width": 55,
+  "height": 81,
+  "fps": 16.0,
+  "loop": false,
+  "x": 9,
+  "y": 0,
+  "mid": 2.5,
+  "sea": 2
+ },
+ "dance": {
+  "file": "dance.png",
+  "frames": 26,
+  "width": 94,
+  "height": 102,
+  "fps": 18.0,
+  "loop": true,
+  "x": 13,
+  "y": 31,
+  "mid": 4.0,
+  "sea": 2
+ },
+ "dance_s": {
+  "file": "dance_s.png",
+  "frames": 26,
+  "width": 57,
+  "height": 63,
+  "fps": 18.0,
+  "loop": true,
+  "x": 8,
+  "y": 18,
+  "mid": 2.5,
+  "sea": 2
+ }
 }

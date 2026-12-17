@@ -137,7 +137,7 @@ impl Kelp {
         let now = sys::now(); let s = &mut self.isle;
         let fit = |ui: &mut Ui, words: &str, extra: f32, least: f32| ((ui.p.width(words, STRONG) + extra).clamp(least, 340.0) / 2.0).ceil() * 2.0;
         match v {
-            REST => (132.0, 30.0, 15.0), OPEN => (680.0, OPEN_H, 32.0), DROP => (262.0, 64.0, 26.0),
+            REST => (140.0, 30.0, 15.0), OPEN => (680.0, OPEN_H, 32.0), DROP => (262.0, 64.0, 26.0),
             MUSIC => { if let Some(p) = self.players.iter().find(|p| p.playing).or(self.players.first()) { s.words[MUSIC] = p.title.clone(); } let pal = self.set.pebble; let w = ui.p.width(&s.words[MUSIC], STRONG).clamp(40.0, if pal { 110.0 } else { 120.0 }); (((w + if pal { 142.0 } else { 100.0 }) / 2.0).ceil() * 2.0, 38.0, 19.0) }
             TIMER => { if let Some(x) = self.timers.main(now) { s.words[TIMER] = x.name.clone(); s.clocks = clock(x.value(now) + if x.kind == Kind::Stopwatch { 0 } else { 999 }); } let c = ui.p.width(&s.clocks, TIME); (fit(ui, &s.words[TIMER], 94.0 + c, 160.0), 38.0, 19.0) }
             WAIT => { if let Some(a) = self.agents.waiting() { s.words[WAIT] = format!("{} needs an answer", a.agent.short()); } (fit(ui, &s.words[WAIT], 99.0, 200.0), 38.0, 19.0) }
@@ -153,16 +153,16 @@ impl Kelp {
     }
     /// Pebble's head and shoulders in a pill, popping up from below, or an icon for people who keep Pebble away.
     fn face(&mut self, ui: &mut Ui, x: f32, at: &'static str, first: Option<&'static Sheet>, main: &'static Sheet, rounds: u32, hop: bool, i: &'static Icon, c: Colour, tall: f32) {
-        if !self.set.pebble { ui.p.icon(i, x + 21.0, tall / 2.0, 18.0, c); return; } let (s, t, age) = self.act(ui, at, first, main, rounds); let mut low = tall + 14.0 - 11.0 * (s.h < 40) as u8 as f32;
+        if !self.set.pebble { ui.p.icon(i, x + 21.0, tall / 2.0, 18.0, c); return; } let (s, t, age) = self.act(ui, at, first, main, rounds); let s = s.little(); let size = ui.p.crisp(0.8); let mut low = tall - 34.0 + 58.0 * size;
         if age < 1.3 && !ui.still && self.motion == Motion::Full { let u = age as f32; low += 34.0 * (-u * 13.0).exp() * (1.0 - u * 9.0); if hop && u > 0.2 { low -= ((u - 0.2) * 8.6).sin().abs() * 8.0 * (1.25 - u).max(0.0); } ui.animate(); }
-        ui.p.save(); ui.p.clip(x - 4.0, 0.0, 50.0, tall); ui.p.pebble(s, x + 21.0, low, 1.0, t); ui.p.restore();
+        ui.p.save(); ui.p.clip(x - 4.0, 0.0, 50.0, tall); ui.p.pebble(s, x + 22.0, low, size, t); ui.p.restore();
     }
 
     fn pill(&mut self, ui: &mut Ui, v: usize, b: &[f32], playing: bool) {
-        let w = match v { REST => 132.0, DROP => 262.0, _ => self.size(ui, v).0 }; let (l, r) = (CX - w / 2.0, CX + w / 2.0); let words = self.isle.words[v].clone(); let t = ui.t; let waiting = self.isle.hover_at.is_some();
+        let w = match v { REST => 140.0, DROP => 262.0, _ => self.size(ui, v).0 }; let (l, r) = (CX - w / 2.0, CX + w / 2.0); let words = self.isle.words[v].clone(); let t = ui.t; let waiting = self.isle.hover_at.is_some();
         match v {
             REST => {
-                if self.set.pebble { if waiting { self.face(ui, l + 14.0, "wake", None, &sprites::WAVE, 0, false, &icons::MOON, MIST, 30.0); } else { let (s, u, _) = self.act(ui, "rest", None, &sprites::SLEEP, 0); ui.p.pebble(s, l + 34.0, 29.0, 1.0, u); } } else { ui.p.icon(&icons::MOON, l + 22.0, 15.0, 14.0, MIST); }
+                if self.set.pebble { if waiting { self.face(ui, l + 14.0, "wake", None, &sprites::WAVE, 0, false, &icons::MOON, MIST, 30.0); } else { let (s, u, _) = self.act(ui, "rest", None, &sprites::SLEEP, 0); let size = ui.p.crisp(0.8); ui.p.pebble(s.little(), l + 42.0, 28.0, size, u); } } else { ui.p.icon(&icons::MOON, l + 22.0, 15.0, 14.0, MIST); }
                 let c = sys::local(); ui.p.text(r - 13.0, 15.0, &c.clock(), TIME.right(), FOAM); ui.later(60.02 - c.s as f32 - c.ms as f32 / 1000.0);
             }
             MUSIC => {
@@ -182,7 +182,7 @@ impl Kelp {
                 // What it is about, or a way to put it aside while the pointer is here.
                 let o = ui.spring(id("dismiss"), 0, (self.isle.view == NOTE && ui.over(l, 0.0, w, tall)) as u8 as f32, SETTLE); ui.p.save(); ui.p.fade(1.0 - o); ui.p.icon(if self.set.pebble { icon } else if good { &icons::CHECK } else { &icons::WARNING }, r - 22.0, mid, 17.0, if good { GOLD } else { CORAL }); ui.p.restore(); ui.p.save(); ui.p.fade(o); ui.p.icon(&icons::X, r - 22.0, mid, 12.0, FOAM); ui.p.restore();
             }
-            _ => { let got = self.isle.caught > t; let say = if got { "Got it" } else { "Drop it here" }; if self.set.pebble { let (s, u, age) = if got { self.act(ui, "got", None, &sprites::WAVE, 0) } else { self.act(ui, "drop", Some(&sprites::WAVE), &sprites::IDLE, 1) }; let up = if got && age < 0.5 && !ui.still { ui.animate(); (age as f32 * 6.28).sin().max(0.0) * 9.0 } else { 0.0 }; ui.p.pebble(s, l + 80.0, 62.0 - up, 1.0, u); } else { ui.p.icon(&icons::TRAY_ARROW_DOWN, l + 80.0, 32.0, 24.0, GOLD); } ui.p.text(l + 114.0, 32.0, say, Style::new(Font::Bold, 15.0), FOAM); }
+            _ => { let got = self.isle.caught > t; let say = if got { "Got it" } else { "Drop it here" }; if self.set.pebble { let (s, u, age) = if got { self.act(ui, "got", None, &sprites::WAVE, 0) } else { self.act(ui, "drop", Some(&sprites::WAVE), &sprites::IDLE, 1) }; let up = if got && age < 0.5 && !ui.still { ui.animate(); (age as f32 * 6.28).sin().max(0.0) * 9.0 } else { 0.0 }; let size = ui.p.crisp(0.8); ui.p.pebble(s.little(), l + 80.0, 62.0 - up, size, u); } else { ui.p.icon(&icons::TRAY_ARROW_DOWN, l + 80.0, 32.0, 24.0, GOLD); } ui.p.text(l + 114.0, 32.0, say, Style::new(Font::Bold, 15.0), FOAM); }
         }
     }
 
@@ -247,7 +247,7 @@ impl Kelp {
         let calm = self.motion != Motion::Full; let tt = if calm { 0.0 } else { (ui.t % 10_000.0) as f32 }; let y = |i: usize| base - s.sea[i].clamp(-26.0, 26.0) + (i as f32 * 0.16 + tt * 1.5).sin() * 1.8;
         let mut top = vec![(x0 - 30.0, y(0))]; top.extend((0..n).map(|i| (x0 + i as f32 * 8.0, y(i)))); top.push((x0 + 712.0, y(n - 1))); let mid = y(42); let mut all = top.clone(); all.push((x0 + 712.0, h + 2.0)); all.push((x0 - 30.0, h + 2.0)); ui.p.poly(&all, FOREST_2.a(a)); ui.p.stroke(&top, 3.0, GOLD.a(a));
         if self.set.pebble && s.fade[OPEN] > 0.02 {
-            let glad = s.cheer - ui.t; let slope = ((s.sea[46] - s.sea[38]) * 0.02).clamp(-0.16, 0.16); let (pose, u, _) = self.act(ui, "raft", None, &sprites::FLOAT, 0); let size = ui.p.crisp(2.0); let hop = if glad > 0.0 && !ui.still { ui.animate(); (glad as f32 * 7.0).sin().abs() * 12.0 * (glad as f32).min(1.0) } else { 0.0 }; let low = mid.min(h - 8.0) + 11.0 - hop;
+            let glad = s.cheer - ui.t; let slope = ((s.sea[46] - s.sea[38]) * 0.02).clamp(-0.16, 0.16); let (pose, u, _) = self.act(ui, "raft", None, &sprites::FLOAT, 0); let size = ui.p.crisp(0.9); let hop = if glad > 0.0 && !ui.still { ui.animate(); (glad as f32 * 7.0).sin().abs() * 12.0 * (glad as f32).min(1.0) } else { 0.0 }; let low = mid.min(h - 8.0) + 11.0 - hop;
             ui.p.save(); ui.p.fade(a * self.isle.fade[OPEN]); ui.p.translate(x0 + 350.0, low); ui.p.rotate(slope); ui.p.pebble(pose, 0.0, 0.0, size, u); ui.p.restore();
             let live = ui.live; ui.live = self.isle.open && self.isle.tab == TAB_TIME; if ui.hit(key("raft"), Role::Button, "Pebble", x0 + 292.0, low - 62.0, 116.0, 62.0).pressed { self.isle.splash(310.0, 220.0); self.isle.bubbles(340.0, 8); } ui.live = live;
         }

@@ -177,7 +177,7 @@ struct Laid { layout: IDWriteTextLayout, w: f32, h: f32, base: f32, used: u32 }
 pub struct Painter {
     s: Rc<Shared>, dc: HDC, dib: HBITMAP, old: HGDIOBJ, bits: *mut u8, pub pw: i32, pub ph: i32, pub scale: f32,
     rt: ID2D1RenderTarget, own: Option<Sheet2>, brush: ID2D1SolidColorBrush, st: State, stack: Vec<State>,
-    icons: HashMap<&'static str, ID2D1PathGeometry>, ready: HashMap<(&'static str, u32), ID2D1GeometryRealization>, text: HashMap<u64, Laid>, pics: HashMap<u64, Pic>, pub(crate) strips: HashMap<&'static str, Pixels>, pub(crate) frames: HashMap<u64, u32>, layers: Vec<ID2D1Layer>, deep: usize, frame: u32,
+    icons: HashMap<&'static str, ID2D1PathGeometry>, ready: HashMap<(&'static str, u32), ID2D1GeometryRealization>, text: HashMap<u64, Laid>, pics: HashMap<u64, Pic>, pub(crate) strips: HashMap<&'static str, crate::sprites::Strip>, pub(crate) frames: HashMap<u64, u32>, layers: Vec<ID2D1Layer>, deep: usize, frame: u32,
 }
 impl Drop for Painter { fn drop(&mut self) { unsafe { SelectObject(self.dc, self.old); let _ = DeleteObject(self.dib.into()); let _ = DeleteDC(self.dc); } } }
 
