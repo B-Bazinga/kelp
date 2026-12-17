@@ -1,9 +1,9 @@
-"""Turns the SVG outlines in site/icons into plain move/line/curve lists in crates/kelp-ui/src/icons.rs.  python tooling/icons_rs.py   (needs fontTools)"""
+"""Turns the SVG outlines in site/src/icons into plain move/line/curve lists in crates/kelp-ui/src/icons.rs.  python tooling/icons_rs.py   (needs fontTools)"""
 import pathlib, re
 from fontTools.svgLib.path import parse_path
 from fontTools.pens.recordingPen import RecordingPen
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CACHE = ROOT / "site/icons"
+CACHE = ROOT / "site/src/icons"
 NAMES = """music-notes-fill tote-fill timer-fill robot-fill squares-four-fill microphone-slash-fill microphone-fill gear-six-fill skip-back-fill skip-forward-fill play-fill pause-fill speaker-high-fill speaker-slash-fill
 waves-bold check-bold x-bold minus-bold plus-bold magnifying-glass-bold link-bold code-bold file-fill file-pdf-fill folder-fill image-fill text-t-bold palette-fill push-pin-fill trash-fill copy-fill tray-arrow-down-fill coffee-fill moon-fill sun-fill
 cloud-fog-fill cloud-rain-fill cloud-fill cloud-snow-fill lightning-fill vinyl-record-fill paw-print-fill gauge-fill bell-fill terminal-window-fill arrow-counter-clockwise-bold battery-high-fill battery-charging-fill hourglass-fill arrow-up-right-bold

@@ -8,6 +8,7 @@ const HELP: &str = "kelp - talks to the Kelp island
   kelp pouch              open the Pouch, ready to pick from
   kelp snip               take a screenshot of a part of the screen
   kelp screenshot         take one of the whole screen
+  kelp camera             open the camera
   kelp timer 25m tea      start a timer (also 1h30, 90s, at 17:30)
   kelp settings           open settings
   kelp quit               close Kelp
