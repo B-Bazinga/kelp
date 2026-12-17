@@ -89,7 +89,9 @@ impl Agents {
             "Interrupt" => { s.state = State::Done; s.ask = None; s.summary = "Stopped".into(); After::Nothing }
             _ => After::Nothing,
         };
-        if s.state != was { s.since = now; }
+        // One turn is one stretch of work. Going from tool to thought and back does not start the clock again.
+        let busy = |s: State| matches!(s, State::Working | State::Thinking);
+        if s.state != was && !(busy(s.state) && busy(was)) || event == "UserPromptSubmit" || event == "BeforeAgent" { s.since = now; }
         after
     }
 }
@@ -192,6 +194,12 @@ mod tests {
         a.answered(42, 1001); assert!(a.waiting().is_none());
         assert_eq!(ev(&mut a, "Stop", json!({"last_assistant_message": "All green."})), After::Finished); assert_eq!(ev(&mut a, "Stop", json!({})), After::Nothing);
         ev(&mut a, "SessionEnd", json!({})); assert!(a.list.is_empty());
+    }
+    #[test]
+    fn clock_runs_through_a_whole_turn() {
+        let mut a = Agents::default(); let mut at = |e: &str, now: i64| { a.hook(Agent::Claude, &json!({"hook_event_name": e, "session_id": "s1"}), 0, 1, now); a.list[0].since };
+        assert_eq!(at("UserPromptSubmit", 1000), 1000); assert_eq!(at("PreToolUse", 5000), 1000); assert_eq!(at("PostToolUse", 9000), 1000); assert_eq!(at("PreToolUse", 9500), 1000);
+        assert_eq!(at("Stop", 12_000), 12_000); assert_eq!(at("UserPromptSubmit", 20_000), 20_000); assert_eq!(at("UserPromptSubmit", 30_000), 30_000);
     }
     #[test]
     fn ignores_nonsense() { let mut a = Agents::default(); for v in [json!(null), json!([]), json!({"hook_event_name": 3}), json!({"hook_event_name": "Stop"})] { assert_eq!(a.hook(Agent::Codex, &v, 0, 0, 0), After::Nothing); } assert!(a.list.is_empty()); }

@@ -239,15 +239,15 @@ These are missing from WinFloat's public material. The first five are the ones I
 
 ## 7. Performance budget
 
-Measured on 17 December 2026 on one PC: Ryzen 7 6800H, 16 threads, 1920 × 1080 at 125% and 144 Hz, release build, installed and in normal use with other programs open. CPU is a share of the whole processor. These are single-machine figures, not yet a public benchmark, and nothing measures them automatically yet.
+Measured on 17 December 2026 on one PC: Ryzen 7 6800H, 16 threads, 1920 × 1080 at 125% and 144 Hz, release build, installed and in normal use with other programs open. CPU is a share of the whole processor, counted in cycles with [`tooling/cpu.py`](../tooling/cpu.py). Task Manager's counter misses Kelp's very short bursts and can read 0.00% while it is drawing. These are single-machine figures, not yet a public benchmark, and nothing measures them automatically yet.
 
 | Measure | Target | Measured |
 |---|---|---|
-| Memory at Rest | 35 MB private working set or less | **10 MB**, 45 seconds after a fresh start |
+| Memory at Rest | 35 MB private working set or less | **9 to 10 MB**, 45 seconds after a fresh start |
 | Memory after heavy use | 80 MB or less | **about 21 MB** after 150 openings of all five tabs, and no longer growing. 31 MB with music, covers and the open panel |
-| CPU at Rest | 0.1% or less | **0.00 to 0.01%** |
-| CPU, pill with music playing | none set | 0.4% |
-| CPU, open panel with music playing | none set | **1.5%**, was 2.8% before drawing moved to one thread |
+| CPU at Rest | 0.1% or less | **0.04%** |
+| CPU, pill with music playing | none set | 0.27% |
+| CPU, open panel with music playing | none set | **1.25%** |
 | Drawing one frame | under 6.9 ms, the time 144 Hz allows | **0.2 to 2.8 ms** typical at 125%, 3.7 ms for the slowest 1%. At 200%: up to 5.7 ms, and 6.6 ms |
 | Start to visible | 400 ms or less | **about 200 ms**, 1.1 s at worst |
 | Installer | 15 MB or less | **2.5 MB** |
