@@ -23,6 +23,8 @@ impl Art {
 }
 fn art(b: Vec<u8>, app: &str) -> Option<Arc<Art>> {
     let mut px = kelp_ui::gfx::decode(&b, 400)?;
+    // A picture with clear corners is a program's logo, not a cover. Browsers send theirs until the real one has loaded.
+    let (w, h) = (px.w as usize, px.h as usize); if w < 8 || h < 8 || [0, w - 1, w * (h - 1), w * h - 1].iter().all(|i| px.data[i * 4 + 3] < 40) { return None; }
     // Spotify hands Windows its cover on a 300 pixel card with its logo underneath. Keep the cover.
     if app.to_lowercase().contains("spotify") && px.w == 300 && px.h == 300 { let at = |x: u32, y: u32| { let i = ((y * 300 + x) * 4) as usize; [px.data[i], px.data[i + 1], px.data[i + 2]] }; let first = at(4, 4); if (0..234).step_by(13).all(|y| [4, 16, 28, 270, 284, 296].iter().all(|x| at(*x, y).iter().zip(first).all(|(a, b)| a.abs_diff(b) < 10))) { px = px.crop(33, 0, 234, 234); } }
     Some(Art::new(kelp_ui::gfx::key(&b), px.unbarred()))
@@ -54,7 +56,7 @@ impl Player {
     pub fn app_name(&self) -> String { if self.app.to_lowercase().contains(YT_MUSIC) { return "YouTube Music".into(); } let a = self.app.rsplit('!').next().unwrap_or(&self.app); let a = a.rsplit(['\\', '/']).next().unwrap_or(a).trim_end_matches(".exe"); let a = a.split('_').next().unwrap_or(a); let a = a.rsplit('.').next().unwrap_or(a); match a { "308046B0AF4A39CB" => "Firefox".into(), "App" | "" => "Player".into(), "MSEdge" | "msedge" => "Edge".into(), a => { let mut c = a.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() } } }
 }
 
-pub enum Do { Toggle(String), Next(String), Prev(String), Seek(String, i64), Look, /** Who can be heard right now. */ Voices, Volume(Vec<u32>, f32), Mute(Vec<u32>, bool) }
+pub enum Do { Toggle(String), Next(String), Prev(String), Seek(String, i64), Look, /** The details of a song changed, maybe its cover. */ Cover, /** Who can be heard right now. */ Voices, Volume(Vec<u32>, f32), Mute(Vec<u32>, bool) }
 #[derive(Clone)]
 pub struct Media(Sender<Do>);
 impl Media {
@@ -65,10 +67,10 @@ impl Media {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED); let Ok(m) = Manager::RequestAsync().and_then(|a| a.get()) else { return };
             let look = |tx: &Sender<Do>| { let tx = tx.clone(); move || { let _ = tx.send(Do::Look); Ok(()) } };
             let l = look(&me); let _ = m.SessionsChanged(&TypedEventHandler::new(move |_, _| l())); let l = look(&me); let _ = m.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| l()));
-            let mut seen: Vec<(Session, [i64; 3])> = vec![]; let mut arts: HashMap<String, (String, Option<Arc<Art>>, u8)> = HashMap::new(); let mut last: Vec<Player> = vec![]; let mut clocks: HashMap<String, Clock> = HashMap::new(); let mut first = true; let mut again = false;
+            let mut seen: Vec<(Session, [i64; 3])> = vec![]; let mut arts: HashMap<String, (String, Option<Arc<Art>>, i64, u64)> = HashMap::new(); let mut last: Vec<Player> = vec![]; let mut clocks: HashMap<String, Clock> = HashMap::new(); let mut first = true; let mut again = false; let mut fresh = false;
             loop {
                 if !first { match rx.recv_timeout(Duration::from_millis(if again { 700 } else { 3_600_000 })) {
-                    Ok(Do::Look) => {}
+                    Ok(Do::Look) => {} Ok(Do::Cover) => fresh = true,
                     Ok(Do::Voices) => { bus.send(Event::Voices(voices().unwrap_or_default())); continue; }
                     Ok(Do::Volume(p, v)) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMasterVolume(v, std::ptr::null()); }); continue; }
                     Ok(Do::Mute(p, on)) => { let _ = each_voice(|id, _, s| if p.contains(&id) { let _ = s.SetMute(on, std::ptr::null()); }); continue; }
@@ -76,20 +78,21 @@ impl Media {
                     Err(RecvTimeoutError::Timeout) => {} Err(_) => return,
                 } }
                 // Players send several changes at once. Wait a moment and read them together.
-                first = false; std::thread::sleep(Duration::from_millis(50)); let mut held = vec![]; while let Ok(d) = rx.try_recv() { if !matches!(d, Do::Look) { held.push(d); } } for d in held { let _ = me.send(d); }
+                first = false; std::thread::sleep(Duration::from_millis(50)); let mut held = vec![]; while let Ok(d) = rx.try_recv() { match d { Do::Look => {} Do::Cover => fresh = true, d => held.push(d) } } for d in held { let _ = me.send(d); }
                 let list: Vec<Session> = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
                 let same = list.len() == seen.len() && list.iter().zip(&seen).all(|(a, b)| a == &b.0);
                 if !same {
                     for (s, t) in seen.drain(..) { let _ = s.RemoveMediaPropertiesChanged(t[0]); let _ = s.RemovePlaybackInfoChanged(t[1]); let _ = s.RemoveTimelinePropertiesChanged(t[2]); }
-                    for s in &list { let (a, b, c) = (look(&me), look(&me), look(&me)); let t = [s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| a())).unwrap_or(0), s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| b())).unwrap_or(0), s.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| c())).unwrap_or(0)]; seen.push((s.clone(), t)); }
+                    for s in &list { let (a, b, c) = ({ let tx = me.clone(); move || { let _ = tx.send(Do::Cover); Ok(()) } }, look(&me), look(&me)); let t = [s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| a())).unwrap_or(0), s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| b())).unwrap_or(0), s.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| c())).unwrap_or(0)]; seen.push((s.clone(), t)); }
                 }
                 let cur = m.GetCurrentSession().ok().and_then(|s| s.SourceAppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default(); again = false;
                 let now: Vec<Player> = list.iter().filter_map(|s| { let (mut p, thumb, told) = read(s).ok()?; if p.title.is_empty() { return None; } p.current = p.app == cur;
                     let k = format!("{}\n{}", p.title, p.artist); let a = arts.entry(p.app.clone()).or_default();
                     clocks.entry(p.app.clone()).or_default().fix(&mut p, &k, told);
-                    // The cover often arrives a moment after the title.
-                    if a.0 != k { *a = (k, None, 0); } if a.1.is_none() && a.2 < 4 { a.2 += 1; a.1 = thumb.and_then(|t| bytes(&t).ok()).and_then(|b| art(b, &p.app)); again |= a.1.is_none(); }
-                    p.art = a.1.clone(); Some(p) }).collect();
+                    // The cover often arrives a moment after the title, and until then Windows may still hand out the last one. So look again for a while.
+                    let ms = sys::now(); if a.0 != k { *a = (k, None, ms + 5000, 0); } else if fresh { a.2 = a.2.max(ms + 1500); }
+                    if ms < a.2 { again = true; if let Some(b) = thumb.and_then(|t| bytes(&t).ok()) { let id = kelp_ui::gfx::key(&b); if id != a.3 { a.3 = id; a.1 = art(b, &p.app); } } }
+                    p.art = a.1.clone(); Some(p) }).collect(); fresh = false;
                 if now != last { last = now.clone(); bus.send(Event::Media(now)); }
             }
         }).ok(); Media(tx)

@@ -61,7 +61,9 @@ impl Kelp {
         if view != s.view || w != s.w.to || h != s.h.to { let f = if w >= s.w.to { SURFACE } else { SETTLE }; s.w.aim_with(w, f); s.h.aim_with(h, f); s.r.aim_with(r, f); s.openk.aim_with((view == OPEN) as u8 as f32, if view == OPEN { SURFACE } else { SETTLE }); s.view = view; }
         // The cover in the pill and the cover in the panel are the same object. It travels.
         let has = !self.players.is_empty(); let record = self.set.record; let playing = self.player().is_some_and(|p| p.playing); let s = &mut self.isle; let (big, small) = (view == OPEN && s.tab == 0 && has, view == MUSIC); let f = if big { SURFACE } else { SETTLE }; let wide = s.cover.as_ref().is_some_and(|a| a.wide());
-        let to = if big { if wide { (-209.0, 131.0, 214.0, 120.0, 14.0) } else { (-241.0, 131.0, 150.0, 150.0, 16.0) } } else if small { (-w / 2.0 + 22.0, 19.0, 26.0, 26.0, 8.0) } else { (s.dx.to, s.dy.to, 0.0, 0.0, 8.0) }; for (x, to) in [(&mut s.dx, to.0), (&mut s.dy, to.1), (&mut s.ds, to.2), (&mut s.dh, to.3), (&mut s.dr, to.4)] { if x.to != to { x.aim_with(to, f); } }
+        let to = if big { if wide { (-209.0, 131.0, 214.0, 120.0, 14.0) } else { (-241.0, 131.0, 150.0, 150.0, 16.0) } } else if small { (-w / 2.0 + 22.0, 19.0, 26.0, 26.0, 8.0) } else { (s.dx.to, s.dy.to, 0.0, 0.0, 8.0) };
+        // With no pill to come from, it grows in its place.
+        if (big || small) && s.ds.x < 2.0 { s.dx.jump(to.0); s.dy.jump(to.1); s.ds.jump(to.2 * 0.82); s.dh.jump(to.3 * 0.82); s.dr.jump(to.4); } for (x, to) in [(&mut s.dx, to.0), (&mut s.dy, to.1), (&mut s.ds, to.2), (&mut s.dh, to.3), (&mut s.dr, to.4)] { if x.to != to { x.aim_with(to, f); } }
         // The record comes out once the sleeve has arrived, and goes back in for a pause or a new song.
         let out = big && playing && record && !wide && s.swap.is_none() && s.ds.x > 120.0; s.rec.out.aim_with(out as u8 as f32, if out { Feel { k: 120.0, z: 0.8 } } else { SETTLE }); if !s.rec.out.still() { ui.animate(); }
         for (i, v) in s.vz.iter_mut().enumerate() { v.aim((i == s.viz) as u8 as f32); }
@@ -97,7 +99,7 @@ impl Kelp {
         // ---- when to draw again
         if see && full && (playing || heard) { // Steady motion needs no more than about 60 frames. Openings, drags and scratches still get every one.
             if view == OPEN { ui.later(sys::beat()); } else { ui.later(1.0 / 30.0); } } if self.isle.rec.moving() && !still { ui.animate(); }
-        if self.music_until > t { ui.later((self.music_until - t) as f32 + 0.02); } if let Some(n) = &self.notice { ui.later((n.until - t).max(0.02) as f32); } if self.isle.caught > t { ui.later((self.isle.caught - t) as f32 + 0.01); }
+        if let Some(left) = self.let_go(t) { ui.later(left as f32 + 0.02); } if self.music_until > t { ui.later((self.music_until - t) as f32 + 0.02); } if let Some(n) = &self.notice { ui.later((n.until - t).max(0.02) as f32); } if self.isle.caught > t { ui.later((self.isle.caught - t) as f32 + 0.01); }
         self.keys(ui);
         if self.catch && view != OPEN { return (CX - 300.0, 0.0, 600.0, 84f32.max(ph + 1.0)); } let l = CX - pw / 2.0 - 15.0; (l, 0.0, (right + 15.0 - l).max(1.0), (if self.isle.sat.x > 0.01 { ph.max(46.0) } else { ph } + 1.0).max(1.0))
     }

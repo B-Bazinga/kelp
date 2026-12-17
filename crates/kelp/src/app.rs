@@ -19,7 +19,7 @@ pub struct Notice { pub text: String, pub pose: Pose, pub until: f64, pub tab: u
 pub struct Kelp {
     pub bus: Bus, rx: Receiver<Event>, pub set: Settings, pub power: sys::Power, pub motion: Motion,
     pub timers: Timers, pub pouch: Pouch, pub no_thumb: HashSet<u64>, pub agents: Agents, replies: HashMap<u64, (Sender<Reply>, f64)>, pub acps: Vec<Live>, next: u64,
-    pub media: Media, pub players: Vec<Player>, pub chosen: Option<String>, ear: Ear, pub lyrics: (String, Vec<Line>), pub music_until: f64, pub voices: Vec<Voice>, pub voices_at: f64,
+    pub media: Media, pub players: Vec<Player>, pub chosen: Option<String>, ear: Ear, pub lyrics: (String, Vec<Line>), pub music_until: f64, /** A player that went away a moment ago, and when to believe it. */ pub gone: Option<(String, f64)>, pub voices: Vec<Voice>, pub voices_at: f64,
     pub todos: Vec<Todo>, pub weather: Option<Weather>, weather_at: f64, pub mic: Option<bool>, pub usage: sys::Usage, pub notice: Option<Notice>, next_chime: f64,
     pub isle: Isle, pub prefs: Prefs, pub full: bool, pub drag: bool, /** Near the top with the button held: listen for a dropped file. */ pub catch: bool,
     back_to: isize, pub hold: bool, pub hotkey_ok: bool, clipboard_paused: bool, minute: u16, pouch_dirty: bool, pub demo: bool,
@@ -32,7 +32,7 @@ impl Kelp {
     pub fn new() -> Kelp {
         let (bus, rx) = Bus::new(); let set = sys::read("settings.json").map(|b| Settings::parse(&String::from_utf8_lossy(&b))).unwrap_or_default(); let mut pouch = clip::load(); if pouch.expire(sys::now(), set.clipboard_days) { clip::save(&pouch); }
         let today = sys::local().day(); let mut todos: Vec<Todo> = load("todos.json"); todos.retain(|t| !t.done || t.day == today);
-        let mut k = Kelp { media: Media::start(bus.clone()), ear: Ear::new(), bus, rx, power: sys::power(), motion: Motion::Full, timers: load("timers.json"), pouch, no_thumb: HashSet::new(), agents: Agents::default(), replies: HashMap::new(), acps: vec![], next: 0, players: vec![], chosen: None, lyrics: Default::default(), music_until: 0.0, voices: vec![], voices_at: -9.0, todos, weather: None, weather_at: -1e9, mic: None, usage: Default::default(), notice: None, next_chime: 0.0,
+        let mut k = Kelp { media: Media::start(bus.clone()), ear: Ear::new(), bus, rx, power: sys::power(), motion: Motion::Full, timers: load("timers.json"), pouch, no_thumb: HashSet::new(), agents: Agents::default(), replies: HashMap::new(), acps: vec![], next: 0, players: vec![], chosen: None, lyrics: Default::default(), music_until: 0.0, gone: None, voices: vec![], voices_at: -9.0, todos, weather: None, weather_at: -1e9, mic: None, usage: Default::default(), notice: None, next_chime: 0.0,
             isle: Isle::new(set.viz), prefs: Prefs::default(), full: false, drag: false, catch: false, back_to: 0, hold: false, hotkey_ok: true, clipboard_paused: false, minute: 99, pouch_dirty: false, demo: false, set };
         k.think_motion(); k
     }
@@ -150,7 +150,9 @@ impl Kelp {
     fn poll(&mut self) {
         while let Ok(e) = self.rx.try_recv() {
             match e {
-                Event::Media(p) => {
+                Event::Media(mut p) => {
+                    // Browsers drop out for a moment between two songs. Keep showing the last one meanwhile.
+                    if let Some(cur) = self.player().cloned() { p.retain(|q| q.app != cur.app || !q.title.is_empty()); if p.iter().any(|q| q.app == cur.app) { self.gone = None; } else if !p.iter().any(|q| q.playing) { let t = host::time(); if t < self.gone.get_or_insert((cur.app.clone(), t + 2.5)).1 { p.insert(0, cur); } } else { self.gone = None; } }
                     let (was, on) = (self.song(), self.player().is_some_and(|p| p.playing)); self.players = p; if self.chosen.as_ref().is_some_and(|c| !self.players.iter().any(|p| &p.app == c)) { self.chosen = None; }
                     if on && !self.player().is_some_and(|p| p.playing) { self.music_until = host::time() + 4.0; } if self.song() != was { self.ask_lyrics(); }
                 }
@@ -166,6 +168,8 @@ impl Kelp {
             }
         } host::wake(ISLAND); if host::hwnd(SETTINGS).is_some() { host::wake(SETTINGS); }
     }
+    /// The player really is gone.
+    pub fn let_go(&mut self, t: f64) -> Option<f64> { let (app, at) = self.gone.clone()?; if t < at { return Some(at - t); } self.gone = None; if self.player().is_some_and(|p| p.playing) { self.music_until = t + 1.0; } self.players.retain(|p| p.app != app); None }
     fn command(&mut self, c: &str) {
         let (a, rest) = c.split_once(' ').unwrap_or((c, "")); let t = host::time();
         match a { "open" => { let tab = self.best_tab(); self.open(tab, t) } "settings" => defer(|| prefs::open()), "timer" => { if self.typed(rest) { self.open(TAB_TIME, t); } } "quit" => self.quit(), _ => {} }

@@ -53,14 +53,14 @@ fn now(k: &mut Kelp, ui: &mut Ui, _b: &[f32]) {
     if !ui.i.down && k.isle.grab.take().is_some() { k.isle.rec.held = false; if let Some((at, _)) = k.isle.scrub { k.isle.scrub = Some((at, ui.t + 1.2)); k.media.send(Do::Seek(p.app.clone(), at)); } }
 
     let mix = k.isle.mixer; let side = ui.spring(id("mixer"), 0, mix as u8 as f32, SETTLE);
-    if side > 0.01 { let live = ui.live; ui.live = live && mix; ui.p.save(); ui.p.fade(side); ui.p.translate(0.0, (1.0 - side) * 10.0); mixer(k, ui, 66.0, 3); ui.p.restore(); ui.live = live; }
-    let show = 1.0 - side; let all = ui.live; ui.live = all && !mix; ui.p.save(); ui.p.fade(show); ui.p.translate(0.0, -side * 10.0);
+    if side > 0.01 { let live = ui.live; ui.live = live && mix; ui.p.save(); ui.p.fade(clamp01(side * 2.0 - 1.0)); ui.p.translate(0.0, (1.0 - side) * 10.0); mixer(k, ui, 66.0, 3); ui.p.restore(); ui.live = live; }
+    let show = clamp01(1.0 - side * 2.0); let all = ui.live; ui.live = all && !mix; ui.p.save(); ui.p.fade(show); ui.p.translate(0.0, -side * 10.0);
     // Where it comes from.
     let name = p.app_name(); let many = k.players.len() > 1; ui.p.icon(p.icon(), L + 7.0, 62.0, 14.0, soft); let mut x = L + 20.0; x += ui.p.text(x, 62.0, &name, Style::new(Font::Bold, 11.5).max(110.0), soft);
     if p.live() { ui.p.round(x + 8.0, 54.5, 32.0, 15.0, 5.0, GARIBALDI); ui.p.text(x + 24.0, 62.0, "Live", Style::new(Font::Bold, 10.0).centre(), INK); x += 40.0; }
     if many { let i = k.players.iter().position(|q| q.app == p.app).unwrap_or(0); let next = k.players[(i + 1) % k.players.len()].clone(); let label = format!("{} too", next.app_name()); let w = ui.p.width(&label, Style::new(Font::Bold, 11.5)) + 32.0; let x = x + 10.0; let one = id("switch"); let h = ui.hit(one, Role::Button, &format!("Switch to {}", next.app_name()), x, 51.0, w, 22.0); let f = ui.spring(one, 0, h.hover as u8 as f32, SETTLE); ui.p.round(x, 51.0, w, 22.0, 8.0, FOG.a(0.12 + 0.12 * f)); ui.p.icon(next.icon(), x + 13.0, 62.0, 12.0, FOAM); ui.p.text(x + 23.0, 62.0, &label, Style::new(Font::Bold, 11.5), FOAM); ui.outline(h, x, 51.0, w, 22.0, 8.0); if h.click { k.chosen = Some(next.app); k.isle.scrub = None; } }
     let lines = if k.lyrics.0 == k.song() { k.lyrics.1.clone() } else { vec![] }; let room = if lines.is_empty() { 330.0 } else { WIDE };
-    ui.p.text(L, 88.0, &p.title, Style::new(Font::Sign, 24.0).max(room), FOAM); ui.p.text(L, 110.0, if p.artist.is_empty() { if p.live() { "On air" } else { "Unknown artist" } } else { &p.artist }, Style::new(Font::Text, 12.5).max(room), soft);
+    ui.p.text(L, 88.0, &p.title, Style::new(Font::Sign, 24.0).max(room), FOAM); ui.p.text(L, 110.0, if p.artist.is_empty() { if p.live() { "On air" } else if p.video || wide { "Video" } else { "Unknown artist" } } else { &p.artist }, Style::new(Font::Text, 12.5).max(room), soft);
     // Position.
     if p.len > 0 {
         let bar = id("seek"); let h = if p.can_seek { ui.hit_as(bar, Role::Slider, "Position", &format!("{} of {}", clock(pos), clock(p.len)), None, L - 4.0, 124.0, WIDE + 8.0, 22.0) } else { Default::default() }; let fat = ui.spring(bar, 0, (h.hover || h.down) as u8 as f32, NUDGE);
