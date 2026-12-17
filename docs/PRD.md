@@ -250,7 +250,7 @@ Measured on 17 December 2026 on one PC: Ryzen 7 6800H, 16 threads, 1920 × 1080 
 | CPU, open panel with music playing | none set | **1.25%** |
 | Drawing one frame | under 6.9 ms, the time 144 Hz allows | **0.2 to 2.8 ms** typical at 125%, 3.7 ms for the slowest 1%. At 200%: up to 5.7 ms, and 6.6 ms |
 | Start to visible | 400 ms or less | **about 200 ms**, 1.1 s at worst |
-| Installer | 15 MB or less | **2.5 MB** |
+| Installer | 15 MB or less | **4.1 MB** |
 
 Frames reaching the screen on time (PresentMon) and click to first frame have not been measured.
 

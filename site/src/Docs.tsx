@@ -1,36 +1,73 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Download, Footer, GUIDE } from './App';
-import { GITHUB } from './config';
-import { art } from './engine';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Download, Footer } from './App';
+import { GITHUB, way } from './config';
+import { pages, words, type Page } from './guide';
+import { Icon } from './Icon';
 import { Nav } from './Nav';
 import { Otter } from './Otter';
 
-const K = ({ k }: { k: string }) => <span className="combo">{k.split('+').map(x => <kbd key={x}>{x}</kbd>)}</span>;
-const S = ({ id, t, children }: { id: string; t: string; children: ReactNode }) => <section id={id}><h2>{t}</h2>{children}</section>;
-const Steps = ({ children }: { children: ReactNode[] }) => <ol>{children.map((c, i) => <li key={i}>{c}</li>)}</ol>;
+function Copy({ text }: { text: string }) {
+  const [done, set] = useState(false), t = useRef(0);
+  const go = () => navigator.clipboard.writeText(text).then(() => { set(true); clearTimeout(t.current); t.current = window.setTimeout(() => set(false), 1600); }, () => {});
+  return <button className="copy" onClick={go} aria-label={`Copy ${text.split('\n').length > 1 ? 'these lines' : text}`}><Icon n={done ? 'check-bold' : 'copy-fill'} s={17} /><span aria-live="polite">{done ? 'Copied' : 'Copy'}</span></button>;
+}
 
-export function Docs() {
-  const [at, set] = useState('start');
-  useEffect(() => { const f = () => { let on = 'start'; for (const [id] of GUIDE) { const e = document.getElementById(id); if (e && e.getBoundingClientRect().top < innerHeight * 0.35) on = id; } set(on); }; f(); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f); }, []);
-  return <><Nav docs /><main className="docs"><div className="w"><aside><nav aria-label="Guide">{GUIDE.map(([id, n]) => <a key={id} href={'#' + id} aria-current={at === id}>{n}</a>)}</nav></aside><article>
-    <div className="cap"><div><h1>How to use Kelp</h1><p className="lead">Short guides for everything the island can do. Most take a minute.</p></div><Otter move="idle" then="wave" hops /></div>
-    <S id="start" t="Getting started"><Steps>{[<><Download />Download the installer and open it.</>, <>Windows may say it does not know the app, because Kelp is new and not signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</>, <>Press <b>Install</b>. It takes a second or two and needs no administrator rights.</>, <>Look at the top of your screen. The small black shape with Pebble asleep in it is Kelp. Click it to open it.</>]}</Steps><p>Kelp starts with Windows and stays in the background from then on. You never have to open it by hand. To change that, go to Settings, General, <b>Start with Windows</b>.</p></S>
-    <S id="move" t="Move, hide and quit"><h3>Put it somewhere else</h3><p>Press on the island and drag. It follows your hand to any place on any screen and stays there. Bring it close to the top edge and it hangs itself up again; near the middle it finds the exact centre. While it is open, drag it by an empty part of the top bar.</p><h3>Keep it out of the way</h3><p>Kelp hides by itself for full-screen games, films and presentations. Switch that in Settings, General.</p><h3>Quit</h3><p>Open the island and press the power button at the top right, then <b>Quit Kelp</b>. The same choice is in Settings, at the bottom left, and when you right-click the island or Pebble's icon next to the clock.</p></S>
-    <S id="music" t="Music and scenes"><p>Play something in Spotify, a browser, a podcast app or any other player that tells Windows what it is playing. Kelp picks it up and shows the player's own icon, so you can see where the sound comes from.</p><h3>Controls</h3><ul><li>Drag the record to move through the song. It scratches both ways.</li><li>Click the cover to go to the player.</li><li>Two players at once? The button beside the name switches between them.</li><li>The speaker button opens a volume slider for each app.</li></ul><h3>Scenes</h3><p>Four pixel-art places can play behind the music, and all of them move with the sound. The picture button in the panel goes to the next one. <b>From the cover</b> uses the colours of the album instead.</p><div className="four">{(['sunset', 'aurora', 'reef', 'rain'] as const).map(n => <figure key={n}><i style={{ backgroundImage: `url(${art('stage_' + n)})` }} /><figcaption>{n[0].toUpperCase() + n.slice(1)}</figcaption></figure>)}</div><h3>Lyrics</h3><p>These are off at first, because the title and artist have to be sent to lrclib.net to find the words. Turn them on in Settings, Music.</p></S>
-    <S id="pouch" t="The Pouch"><p>The Pouch holds files you drop on the island and the things you copy: text, code, links, colours and pictures.</p><h3>Paste something you copied earlier</h3><Steps>{[<>Press <K k="Alt+Shift+V" /> in any program.</>, <>Choose with the left and right arrow keys, or type to search.</>, <>Press <K k="Enter" />. Kelp goes back to your program and pastes it.</>]}</Steps><h3>Carry files</h3><p>Drag files to the island and let go. Later, drag them out into any window. Kelp remembers where they are and does not move or copy them.</p><h3>What is kept</h3><p>Everything stays on your PC, locked to your Windows account. Kelp forgets copies after 30 days unless you pin them, skips password managers, and can skip any other program you name in Settings, Pouch.</p></S>
-    <S id="camera" t="Camera and screenshots"><h3>A part of the screen</h3><Steps>{[<>Press <K k="Alt+Shift+S" />. The screen freezes.</>, <>Drag over the part you want, click a window to take just that, or press <K k="Enter" /> for everything. <K k="Esc" /> cancels.</>]}</Steps><h3>A photo</h3><p>Open the camera tab and press <b>Turn it on</b>. Press the round button or <K k="Space" /> to take the photo. The camera only runs while you can see its picture, and turns off when you leave the tab.</p><p>Photos and screenshots go to the Pouch, the clipboard and <b>Pictures\Kelp</b>. Settings, Pouch can leave out the folder.</p></S>
-    <S id="timers" t="Timers"><p>Open the clock tab and press 5, 25 or 50, or type what you need: <code>25m tea</code>, <code>1h30</code>, <code>90s</code>, <code>at 17:30 call</code>. The water in the panel drops as the time runs, and several timers can run together.</p></S>
-    <S id="agents" t="Coding agents"><p>Kelp shows what Claude Code, Codex and Gemini CLI are doing in their own terminals, and tells you when one needs you.</p><Steps>{[<>Open Settings, <b>Agents</b> and press <b>Connect</b>.</>, <>Kelp shows the exact lines it will add to the agent's settings file. Nothing is written before you agree, and a copy of the old file is kept.</>, <>Start a new session. With Codex, type <code>/hooks</code> once and approve them.</>]}</Steps><p>When Claude Code or Codex asks for permission, press Allow or Deny in the island. Kelp never answers for you. Gemini only takes answers in its terminal. You can also start a new session from the island.</p></S>
-    <S id="notes" t="Notifications"><p>When a timer ends, an agent finishes or the battery runs low, the island grows for a few seconds and says so. Rest the pointer on it to keep it open, or press the cross to put it away. Everything is kept behind the bell. In Settings, Notifications you choose what may speak up, for how long, or turn on <b>Quiet</b>.</p></S>
-    <S id="keys" t="Shortcuts"><table><tbody>{[['Alt+Shift+K', 'Open or close the island'], ['Alt+Shift+V', 'Open the Pouch, ready to pick from'], ['Alt+Shift+S', 'Take a screenshot'], ['1', 'Keys 1 to 7 go to a tab, while the island is open'], ['Space', 'Play and pause, or take the photo'], ['Esc', 'Close the island']].map(([k, t]) => <tr key={k}><td><K k={k} /></td><td>{t}</td></tr>)}</tbody></table><p>The first three can be changed in Settings, Shortcuts. Click one and press the keys you want.</p></S>
-    <S id="line" t="Command line"><p>The installer adds a small <code>kelp</code> command. Use it in scripts, or bind it to a key of your own. Open a new terminal after installing.</p><pre>{`kelp open              open the island
-kelp pouch             open the Pouch, ready to pick from
-kelp snip              take a screenshot of a part of the screen
-kelp screenshot        take one of the whole screen
-kelp camera            open the camera
-kelp timer 25m tea     start a timer
-kelp settings          open settings
-kelp quit              close Kelp`}</pre></S>
-    <S id="help" t="When something is off"><h3>Nothing shows up when I play music</h3><p>Some players only tell Windows about a song after you press play again. If no player shows up at all, sign out of Windows and back in.</p><h3>A shortcut does nothing</h3><p>Another program may have taken it. Settings, Shortcuts tells you when that is so, and lets you choose different keys.</p><h3>The camera does not start</h3><p>Close other programs that use it, and check that Windows Settings, Privacy, Camera allows desktop apps.</p><h3>It stopped</h3><p>Kelp starts itself again and writes what went wrong to <code>crash.txt</code> in <code>%APPDATA%\Kelp</code>. Please <a href={GITHUB + '/issues'}>send it to us</a>.</p></S>
-  </article></div></main><Footer docs /></>;
+type Hit = { page: Page; part?: string; title: string; near: string; at: number; score: number };
+/** Finds every word that was typed. Titles count most, then the beginnings of words. */
+function search(all: { page: Page; part?: string; title: string; text: string }[], q: string): Hit[] {
+  const ws = q.toLowerCase().split(/\s+/).filter(Boolean); if (!ws.length) return []; const out: Hit[] = [];
+  for (const e of all) {
+    const t = e.title.toLowerCase(), b = e.text.toLowerCase(), g = e.page.title.toLowerCase(); let score = 0; for (const w of ws) { const s = (t.includes(w) ? 12 : 0) + (g.includes(w) ? 3 : 0) + (new RegExp(`(^|[^a-z0-9])${w.replace(/[^\p{L}\p{N}]/gu, '\\$&')}`, 'u').test(b) ? 3 : b.includes(w) ? 1 : 0); if (!s) { score = 0; break; } score += s; } if (!score) continue;
+    const at = Math.max(0, b.indexOf(ws[0])), from = at < 48 ? 0 : e.text.indexOf(' ', at - 40) + 1; out.push({ ...e, near: (from ? '… ' : '') + e.text.slice(from, from + 120) + (e.text.length > from + 120 ? ' …' : ''), at: 0, score });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 7);
+}
+function Marked({ t, q }: { t: string; q: string }) { const ws = q.split(/\s+/).filter(w => w.length > 1).map(w => w.replace(/[^\p{L}\p{N}]/gu, '\\$&')); if (!ws.length) return t; return t.split(new RegExp(`(${ws.join('|')})`, 'giu')).map((x, i) => (i % 2 ? <mark key={i}>{x}</mark> : x)); }
+
+function Search({ all, here, open, close }: { all: Page[]; here: string; open: boolean; close: () => void }) {
+  const box = useRef<HTMLDialogElement>(null), [q, setQ] = useState(''), [on, setOn] = useState(0);
+  const list = useMemo(() => all.flatMap(p => [{ page: p, title: p.title, text: p.lead + ' ' + words(p.intro) }, ...p.parts.map(s => ({ page: p, part: s.id, title: s.title, text: words(s.body) }))]), [all]), hits = useMemo(() => search(list, q), [list, q]);
+  const start: Hit[] = useMemo(() => [['pouch', 'paste'], ['agents', 'connect'], ['keys', 'anywhere'], ['move', 'drag'], ['help', 'no-music']].map(([p, s]) => { const page = all.find(x => x.id === p)!, part = page.parts.find(x => x.id === s)!; return { page, part: s, title: part.title, near: '', at: 0, score: 0 }; }), [all]), rows = q.trim() ? hits : start;
+  useEffect(() => { const d = box.current!; if (open && !d.open) { d.showModal(); setQ(''); setOn(0); } else if (!open && d.open) d.close(); }, [open]); useEffect(() => { setOn(0); }, [q]); useEffect(() => { document.getElementById('hit' + on)?.scrollIntoView({ block: 'nearest' }); }, [on]);
+  const to = (h: Hit) => way(here, h.page.id) + (h.part ? '#' + h.part : '');
+  const key = (e: KeyboardEvent) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOn(o => (o + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(1, rows.length)); } else if (e.key === 'Enter' && rows[on]) { e.preventDefault(); document.getElementById('hit' + on)?.click(); } };
+  return <dialog ref={box} className="find" aria-label="Search the guide" onClose={close} onClick={e => { if (e.target === box.current) close(); }}><div className="find-in">
+    <div className="find-top"><Icon n="magnifying-glass-bold" s={19} /><input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={key} placeholder="Search the guide" aria-label="Search the guide" role="combobox" aria-expanded="true" aria-controls="hits" aria-activedescendant={rows.length ? 'hit' + on : undefined} spellCheck={false} /><button onClick={close}><kbd>Esc</kbd></button></div>
+    <div className="hits" id="hits" role="listbox" aria-label={q.trim() ? 'Found' : 'Often looked up'}>{!q.trim() && <p className="hint">Often looked up</p>}
+      {rows.map((h, i) => <a key={h.page.id + h.part} id={'hit' + i} role="option" aria-selected={i === on} href={to(h)} onMouseMove={() => setOn(i)} onClick={close}><b><Marked t={h.title} q={q} /></b><span>{h.part ? h.page.title : 'Page'}</span>{h.near && <small><Marked t={h.near} q={q} /></small>}</a>)}
+      {!rows.length && <div className="none"><Otter move="idle" style={{ width: 67, height: 86 }} /><p><b>Nothing about “{q.trim()}”</b>Try a shorter word, or <a href={GITHUB + '/issues'}>ask on GitHub</a>.</p></div>}</div>
+  </div></dialog>;
+}
+
+export const guide = (home = '') => pages(() => <Download home={home} />, Copy);
+const order = guide();
+
+/** The list of pages, in groups. */
+const List = ({ here }: { here: string }) => <>{[...new Set(order.map(p => p.group))].map(g => <div key={g}><p>{g}</p>{order.filter(p => p.group === g).map(p => <a key={p.id} href={way(here, p.id)} aria-current={p.id === here ? 'page' : undefined}>{p.short ?? p.title}</a>)}</div>)}</>;
+
+export function Docs({ id }: { id: string }) {
+  const home = id === 'start' ? '../' : '../../', all = useMemo(() => guide(home), [home]), n = all.findIndex(p => p.id === id), page = all[n], [at, set] = useState(page.parts[0].id), [finding, find] = useState(false), prev = all[n - 1], next = all[n + 1], menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // Older links pointed into one long page.
+    const old = location.hash.slice(1); if (id === 'start' && all.some(p => p.id === old && old !== 'start')) return location.replace(way(id, old));
+    const f = () => { let on = page.parts[0].id; for (const s of page.parts) { const e = document.getElementById(s.id); if (e && e.getBoundingClientRect().top < innerHeight * 0.22) on = s.id; } if (scrollY + innerHeight > document.documentElement.scrollHeight - 40) on = page.parts.at(-1)!.id; set(on); }; f();
+    const k = (e: globalThis.KeyboardEvent) => { const t = e.target as HTMLElement; if ((e.key === '/' && !/INPUT|TEXTAREA/.test(t.tagName)) || (e.key === 'k' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); find(true); } };
+    addEventListener('scroll', f, { passive: true }); addEventListener('keydown', k); return () => { removeEventListener('scroll', f); removeEventListener('keydown', k); };
+  }, []);
+  const Find = <button className="finder" onClick={() => find(true)}><Icon n="magnifying-glass-bold" s={16} />Search<kbd>/</kbd></button>;
+  return <><Nav docs={way(id, 'start')} home={home} />
+    <main className="docs">
+      <header className="cap"><div className="g"><div className="cap-t"><h1>{page.title}</h1><p className="lead">{page.lead}</p></div><div className={'cap-o ' + page.move}><Otter move={page.move} first={page.first} then={page.then} hops /></div></div></header>
+      <div className="g">
+        <aside className="left"><div className="stick">{Find}<nav aria-label="Pages of the guide"><List here={id} /></nav></div></aside>
+        <div className="small">{Find}<details ref={menu}><summary>{page.short ?? page.title}<Icon n="caret-down-bold" s={14} /></summary><nav aria-label="Pages of the guide"><List here={id} /></nav></details></div>
+        <article>
+          {page.intro && <div className="intro">{page.intro}</div>}
+          {page.parts.map(s => <section key={s.id} id={s.id}><h2><a href={'#' + s.id}>{s.title}<Icon n="link-bold" s={18} /></a></h2>{s.body}</section>)}
+          <nav className="turn" aria-label="Next and previous page">{prev ? <a href={way(id, prev.id)} rel="prev"><span><Icon n="caret-left-bold" s={13} />Back</span><b>{prev.title}</b></a> : <i />}{next ? <a href={way(id, next.id)} rel="next"><span>Next<Icon n="caret-right-bold" s={13} /></span><b>{next.title}</b></a> : <a href={GITHUB + '/issues'}><span>Still stuck?<Icon n="caret-right-bold" s={13} /></span><b>Ask on GitHub</b></a>}</nav>
+        </article>
+        <aside className="right"><nav className="stick" aria-label="On this page"><p>On this page</p>{page.parts.map(s => <a key={s.id} href={'#' + s.id} aria-current={at === s.id ? 'true' : undefined}>{s.title}</a>)}<a className="say-so" href={GITHUB + '/issues'}><Icon n="github-logo-fill" s={16} />Tell us what is missing</a></nav></aside>
+      </div>
+    </main>
+    <Search all={all} here={id} open={finding} close={() => find(false)} /><Footer here={id} home={home} /></>;
 }

@@ -1,7 +1,7 @@
 """Take the picture or video just downloaded from Gemini or ChatGPT and put it in assets/raw.
 
     python tooling/grab.py mark            remember what is in Downloads now
-    python tooling/grab.py take <name>     wait for one new file and copy it as assets/raw/<name>.<ext>
+    python tooling/grab.py take <name>...  wait for new files and copy them, oldest first, as assets/raw/<name>.<ext>
 
 Only files that appear between `mark` and `take` are looked at, so nothing else in Downloads is touched.
 Files are copied, never moved or deleted. It also works while the browser is still asking where to save:
@@ -39,6 +39,25 @@ def kind(p):
     return None
 
 
+def take_all(names, wait=60):
+    """Several downloads, started one after the other in the order of `names`."""
+    before = json.loads(MARK.read_text())
+    end = time.time() + wait
+    while time.time() < end:
+        new = [DOWN / n for n, t in listing().items() if before.get(n) != t and not n.endswith(".crdownload")]
+        good = sorted((p for p in new if p.stat().st_size > 20_000 and kind(p)), key=os.path.getctime)
+        if len(good) >= len(names):
+            time.sleep(1.5)
+            for p, n in zip(good, names):
+                shutil.copyfile(p, RAW / (n + kind(p)))
+                print(f"{p.name} -> {n}{kind(p)}")
+            MARK.write_text(json.dumps(listing()))
+            return 0
+        time.sleep(0.5)
+    print("only", len(good), "new files arrived")
+    return 1
+
+
 def take(name, wait=40):
     before = json.loads(MARK.read_text())
     end = time.time() + wait
@@ -68,5 +87,7 @@ if sys.argv[1:] == ["mark"]:
     MARK.write_text(json.dumps(listing()))
 elif len(sys.argv) == 3 and sys.argv[1] == "take":
     sys.exit(take(sys.argv[2]))
+elif len(sys.argv) > 3 and sys.argv[1] == "take":
+    sys.exit(take_all(sys.argv[2:]))
 else:
     sys.exit(__doc__)

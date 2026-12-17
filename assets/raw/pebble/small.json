@@ -1,0 +1,102 @@
+{
+ "float": {
+  "file": "float_s.png",
+  "frames": 52,
+  "width": 59,
+  "height": 28,
+  "fps": 12.0,
+  "loop": true,
+  "x": 18,
+  "y": 12
+ },
+ "swim": {
+  "file": "swim_s.png",
+  "frames": 30,
+  "width": 76,
+  "height": 30,
+  "fps": 12.0,
+  "loop": true,
+  "x": 8,
+  "y": 14
+ },
+ "idle": {
+  "file": "idle_s.png",
+  "frames": 29,
+  "width": 37,
+  "height": 48,
+  "fps": 12.0,
+  "loop": true,
+  "x": 43,
+  "y": 10
+ },
+ "wave": {
+  "file": "wave_s.png",
+  "frames": 40,
+  "width": 38,
+  "height": 48,
+  "fps": 12.0,
+  "loop": false,
+  "x": 42,
+  "y": 10
+ },
+ "groove": {
+  "file": "groove_s.png",
+  "frames": 32,
+  "width": 40,
+  "height": 48,
+  "fps": 12.0,
+  "loop": true,
+  "x": 40,
+  "y": 10
+ },
+ "work": {
+  "file": "work_s.png",
+  "frames": 27,
+  "width": 45,
+  "height": 46,
+  "fps": 12.0,
+  "loop": true,
+  "x": 37,
+  "y": 14
+ },
+ "nap": {
+  "file": "nap_s.png",
+  "frames": 29,
+  "width": 42,
+  "height": 46,
+  "fps": 12.0,
+  "loop": false,
+  "x": 31,
+  "y": 11
+ },
+ "sleep": {
+  "file": "sleep_s.png",
+  "frames": 10,
+  "width": 34,
+  "height": 24,
+  "fps": 6.0,
+  "loop": true,
+  "x": 26,
+  "y": 20
+ },
+ "phones": {
+  "file": "phones_s.png",
+  "frames": 31,
+  "width": 41,
+  "height": 48,
+  "fps": 12.0,
+  "loop": false,
+  "x": 28,
+  "y": 5
+ },
+ "dance": {
+  "file": "dance_s.png",
+  "frames": 24,
+  "width": 41,
+  "height": 48,
+  "fps": 12.0,
+  "loop": true,
+  "x": 25,
+  "y": 7
+ }
+}

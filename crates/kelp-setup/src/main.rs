@@ -59,7 +59,7 @@ impl Setup {
         let t = if ui.still { 0.0 } else { ui.t }; let Some(c) = &mut self.scene else { return }; c.night.aim(gone as u8 as f32); c.step(ui.dt, ui.still); let sea = c.draw(ui.p, 0.0, 0.0, 720.0, 232.0, 1.5, 40.0); let bob = (t * 1.6).sin() as f32 * 3.0;
         let (s, x, y) = if self.step == Step::Busy { (&sprites::SWIM, -60.0 + 840.0 * self.bar.x, sea + bob) } else { (&sprites::FLOAT, 353.0, sea + bob) };
         if self.up.x > 0.01 { ui.p.save(); ui.p.clip(0.0, 0.0, 720.0, 232.0); let k = ui.p.crisp(1.4); ui.p.pebble(s, x, y + 10.0 * k + (1.0 - self.up.x) * 170.0, k, t); ui.p.restore(); } if !ui.still { ui.later(1.0 / 60.0); }
-        if !gone { if let Some(g) = ui.p.island(360.0, 140.0, 30.0, 15.0, 0.0) { ui.p.fill(&g, SLATE); let k = ui.p.crisp(0.8); ui.p.pebble(sprites::SLEEP.little(), 332.0, 28.0, k, t); ui.p.text(418.0, 15.0, "Kelp", Style::new(Font::Bold, 13.0).right(), FOAM); } }
+        if !gone { if let Some(g) = ui.p.island(360.0, 140.0, 30.0, 15.0, 0.0) { ui.p.fill(&g, SLATE); let k = ui.p.crisp(0.8); ui.p.pebble(sprites::SLEEP.little(), 324.0, 25.0, k, t); ui.p.text(418.0, 15.0, "Kelp", Style::new(Font::Bold, 13.0).right(), FOAM); } }
     }
     fn ask(&mut self, ui: &mut Ui) {
         if self.off {

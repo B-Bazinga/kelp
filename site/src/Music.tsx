@@ -37,6 +37,8 @@ export function Music() {
     loaded('stage_' + theme, ...(theme === 'reef' ? ['fish', 'jelly'] : [])).then(() => { const made = s.want === theme && Stage.make(theme); if (made) { s.stage = made; s.hold = 1; scene.current?.classList.add('in'); } });
   }, [theme]);
 
+  useEffect(() => { live.song = song.title; live.cover = song.cover; }, [song]);
+
   const touch = () => { q.current.touched = true; };
   const play = () => { touch(); if (loud) Sound.pause(); else Sound.play(); setLoud(!loud); setHeard(true); };
   const skip = (n: number) => { touch(); const p = q.current.pos; if (pod) p[src] = clamp(p[src] + (n > 0 ? 30 : -10), 0, song.len); else if (n < 0 && p[src] > 4) p[src] = 0; else setSrc((src + n + SRC.length) % SRC.length); Sound.skipBar(n); };

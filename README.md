@@ -8,7 +8,7 @@ Free and open source (MIT). Written in Rust on native Windows graphics, with no 
 
 ## Install
 
-Run `KelpSetup.exe`. It is one file, about 2.5 MB, installs for your Windows account only and needs no administrator. Windows 10 or 11, 64-bit.
+Run `KelpSetup.exe`. It is one file, about 4 MB, installs for your Windows account only and needs no administrator. Windows 10 or 11, 64-bit.
 
 The installer is not signed yet, so Windows may show "Windows protected your PC". If you trust where you got the file, choose **More info**, then **Run anyway**.
 
@@ -25,7 +25,7 @@ To remove Kelp, use **Installed apps** in Windows settings. It takes its own lin
 
 ## Use
 
-Click the island, or press `Alt+Shift+K`. `Ctrl+1` to `Ctrl+5` switch tabs and `Esc` closes it. Right-click the tray icon for the rest.
+Click the island, or press `Alt+Shift+K`. `1` to `7` switch tabs and `Esc` closes it. Right-click the tray icon for the rest.
 
 | Tab | What is there |
 |---|---|
@@ -71,6 +71,10 @@ bash tooling/shots.sh out  # a picture of every view
 | `crates/kelp` | The app |
 | `crates/kelp-link`, `crates/kelp-cli` | The private pipe, and the `kelp` command |
 | `crates/kelp-setup` | Installer and uninstaller |
+
+### The website
+
+`site/` holds the landing page and the guide (React, built to plain files in `site/dist`). `npm run build` there also copies the installer from `dist/`. The address of the repository is in one place, `site/src/config.ts`; the star count next to the GitHub logo reads it live and shows up once the repository is public.
 
 [docs/PRD.md](docs/PRD.md) says what Kelp is for, what is built and what is not. [design.md](design.md) says how it should look and move.
 
