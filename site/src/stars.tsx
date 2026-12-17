@@ -20,14 +20,14 @@ function listen() { if (started) return; started = true; ask(FRESH); setInterval
 
 const Star = (p: Omit<ComponentProps<typeof HugeiconsIcon>, 'icon'>) => <HugeiconsIcon icon={StarIcon} strokeWidth={2} size={18} {...p} />;
 /** The GitHub Stars Button from Animate UI (animate-ui.com): the number rolls up, the star fills with it and sparks fly once it is full. The colours are in styles.css. */
-export function StarButton({ big }: { big?: boolean }) {
+export function StarButton() {
   const [n, set] = useState<number | null>(null);
   useEffect(() => { told.add(set); listen(); set(seen.n); return () => { told.delete(set); }; }, []);
   const on = n !== null && n > 0;
   // The key starts it afresh when the number arrives, so it counts from zero.
   return (
     <GithubStars key={String(on)} asChild value={n ?? 0}>
-      <a className={big ? 'ghstars big' : 'ghstars'} href={GITHUB} target="_blank" rel="noreferrer noopener" aria-label={n === null ? 'Kelp on GitHub' : `Kelp on GitHub, ${n} ${n === 1 ? 'star' : 'stars'}`}>
+      <a className="ghstars" href={GITHUB} target="_blank" rel="noreferrer noopener" aria-label={n === null ? 'Kelp on GitHub' : `Kelp on GitHub, ${n} ${n === 1 ? 'star' : 'stars'}`}>
         <GithubStarsLogo />
         {n !== null && <GithubStarsNumber className="n" />}
         {on ? <GithubStarsParticles className="spark"><GithubStarsIcon icon={Star} className="s" color="var(--gold)" /></GithubStarsParticles> : <Star className="s" aria-hidden="true" />}

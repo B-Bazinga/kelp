@@ -4,8 +4,8 @@ import { Icon } from './Icon';
 import { Island, PanelTime, type Shape } from './Island';
 import { Otter } from './Otter';
 
-const STEPS = [['Resting', 'A sliver with the time. Pebble naps.'], ['One thing on', 'A timer, a song or an agent, in a few words.'], ['Two things on', 'The second one waits beside it.'], ['Open', 'Click it, and everything is there.']];
-const SIZE = [[140, 30, 15], [214, 38, 19], [240, 38, 19], [680, 236, 32]];
+const STEPS = [['Resting', 'A sliver with the time. Pebble naps.'], ['One thing on', 'A song, a timer or an agent, in a few words.'], ['Two things on', 'The second one waits beside it.'], ['Open', 'Click it, and everything is there.']];
+const SIZE = [[140, 30, 15], [196, 38, 19], [172, 38, 19], [680, 236, 32]];
 /** How much scrolling there is, counted in steps, and where on it each size stands still. */
 const LONG = 3.5, REST = [0.12, 1.1, 2.1, 3.3];
 
@@ -35,10 +35,10 @@ export function Sizes() {
         <div className="task" aria-hidden="true"><Icon n="folder-fill" s={15} /><Icon n="globe-bold" s={15} /><Icon n="terminal-window-fill" s={15} /></div>
         <div className="edge"><Island w={140} h={30} r={15} shape={shape}>
           <div ref={face(0)} className="f f0"><Otter move="sleep_s" /><span className="num">{clock}</span></div>
-          <div ref={face(1)} className="f f1"><span className="head"><Otter move="work_s" /></span><b>Focus</b><span className="num">18:20</span><em /></div>
-          <div ref={face(2)} className="f f2"><img src={art('cover_low')} alt="" /><b>Low Tide</b><span className="head"><Otter move="dance_s" /></span><span className="bars run"><i /><i /><i /><i /></span></div>
+          <div ref={face(1)} className="f f1"><span className="cv"><img src={art('cover_low')} alt="" /><Icon n="spotify-logo-fill" s={13} /></span><b>Low Tide</b><span className="head"><Otter move="dance_s" /></span><span className="bars run"><i /><i /><i /><i /></span></div>
+          <div ref={face(2)} className="f f2"><span className="head"><Otter move="wave_s" /></span><b>Focus</b><span className="num">18:20</span><em /></div>
           <div ref={face(3)} className="f f3"><PanelTime /></div>
-        </Island><div className="dot" ref={dot}><svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="11" /><circle cx="19" cy="19" r="11" pathLength="100" strokeDasharray="72 100" /></svg></div></div>
+        </Island><div className="dot" ref={dot}><img src={art('disc')} alt="" /><img className="lab" src={art('cover_low')} alt="" /></div></div>
       </div>
     </div></div></section>
   );

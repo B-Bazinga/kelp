@@ -3,7 +3,7 @@ import INDEX from '../../widgets/index.json';
 import { GITHUB, REPO } from './config';
 import { pic, ready, useTick, view } from './engine';
 import { Icon } from './Icon';
-import { Island } from './Island';
+import { End, Island } from './Island';
 import { Otter, sheets } from './Otter';
 import { act, clockNow, draw, find, read, vars, type Draw, type Hit, type V, type Vars, type Widget } from './widget';
 
@@ -71,7 +71,7 @@ export function Widgets() {
     <section id="widgets"><div className="w">
       <div className="top"><h2>Pick a widget,<br />or make one</h2><p className="lead">Each one is a tab in your island. Try them here first: they work the same way on your desktop.</p></div>
       <div className="show" ref={stage}>
-        <div className="fit"><Island w={680} h={236} r={32}><div className="bar">{BAR.map(n => <span key={n}><Glyph n={n} s={17} /></span>)}<span key={on.id} className="on new"><Glyph n={on.icon} s={17} /></span><span className="dim"><Glyph n="plus" s={13} /></span></div><Face key={on.id} w={on} top={48} tall={236} live kept={kept[on.id]} change={change} say={tell} /></Island></div>
+        <div className="fit"><Island w={680} h={236} r={32}><div className="bar">{BAR.map(n => <span key={n}><Glyph n={n} s={17} /></span>)}<span key={on.id} className="on new"><Glyph n={on.icon} s={17} /></span><span className="dim"><Glyph n="plus" s={14} /></span><End /></div><Face key={on.id} w={on} top={48} tall={236} live kept={kept[on.id]} change={change} say={tell} /></Island></div>
         <div className="info"><div><h3>{on.name}</h3><p>{on.about}</p><p className="small">{host ? `Shows example numbers here. In Kelp it asks ${host}.` : 'It stays on your PC and asks nobody.'}</p></div><div className="do"><button className="btn go" onClick={() => save(on)}><Icon n="download-simple-bold" s={18} />Download</button>{mine && <button className="btn line" onClick={send}>Send it to the library</button>}<p aria-live="polite">{note || (mine ? 'Yours, and only in this browser so far.' : on.by ? `By ${on.by}` : '')}</p></div></div>
       </div>
       <div className="kinds" role="group" aria-label="Kinds of widgets">{kinds.map(k => <button key={k} aria-pressed={k === kind} onClick={() => setKind(k)}>{k}</button>)}</div>

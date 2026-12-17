@@ -1,5 +1,5 @@
 // Puts the finished markup into each page, so it can be read before any script has run, and asks for the first pictures early.
-import { existsSync, copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { docs, home, list } from './node_modules/.ssr/server.js';
 
 const files = readdirSync('dist/assets'), find = n => files.find(f => f.startsWith(n + '-') && !/\.(js|css)$/.test(f));
@@ -14,4 +14,3 @@ for (const { id, title, lead, move } of list()) {
   const first = id === 'start', base = first ? '../' : '../../', page = plain.replace('<!--title-->', text(first ? 'How to use Kelp' : `${title} – Kelp`)).replace('<!--lead-->', text(lead)).replace('<!--page-->', id).replace('href="./icon.png"', `href="${base}icon.png"`).replace(/(["'])\.\.\//g, `$1${base}`);
   mkdirSync(first ? 'dist/docs' : `dist/docs/${id}`, { recursive: true }); writeFileSync(first ? 'dist/docs/index.html' : `dist/docs/${id}/index.html`, put(page, docs(id), base, ['idle_s', move]));
 }
-const setup = '../dist/KelpSetup.exe'; if (existsSync(setup)) copyFileSync(setup, 'dist/KelpSetup.exe'); else console.warn('No installer yet: run bash tooling/build.sh');

@@ -1,0 +1,7 @@
+# The website needs only its own folder and the widget library.
+/*
+!/site
+!/widgets
+!/vercel.json
+node_modules
+dist

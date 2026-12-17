@@ -36,10 +36,12 @@ export function Bar({ on }: { on: number }) {
   return (
     <div className="bar" aria-hidden="true">
       {TABS.map((t, i) => <span key={t} className={i === on ? 'on' : ''}><Icon n={t} s={17} /></span>)}
-      <div className="end"><Battery /><Icon n="bell-fill" s={16} /><Icon n="gear-six-fill" s={16} /><Icon n="power-fill" s={16} /></div>
+      <span><Icon n="plus-bold" s={14} /></span><End />
     </div>
   );
 }
+/** What stands at the right end of the open island. */
+export const End = () => <div className="end"><Battery /><Icon n="microphone-slash-fill" s={17} /><Icon n="bell-fill" s={16} /><Icon n="gear-six-fill" s={16} /><Icon n="power-fill" s={16} /></div>;
 
 const WAVE = (() => { let s = 'M0 6'; for (let i = 0; i < 24; i++) s += `q15 ${i % 2 ? 5 : -5} 30 0`; return s; })();
 export function PanelTime() {
@@ -52,7 +54,7 @@ export function PanelTime() {
         <div><i>5</i><i>25</i><i>50</i></div>
         <div><i className="wide">Pause</i><i className="wide">Add 5 min</i><i><Icon n="x-bold" s={13} /></i></div>
         <div className="field">25m tea, or at 17:30 call</div>
-        <p><Icon n="hourglass-fill" s={14} />Focus<b>18:20</b></p><p><Icon n="bell-fill" s={14} />Call Mara<b>50:00</b></p>
+        <p><Icon n="hourglass-fill" s={14} />Focus<b>18:20</b><Icon n="x-bold" s={10} /></p><p><Icon n="bell-fill" s={14} />Call Mara<b>50:00</b><Icon n="x-bold" s={10} /></p>
       </div>
     </>
   );

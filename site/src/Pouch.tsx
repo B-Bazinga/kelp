@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { clamp, mix, useTick, view } from './engine';
 import { Icon } from './Icon';
+import { Keys } from './Keys';
 import { Island, PouchTop, Tile, type TileData } from './Island';
 
 const FILE: TileData = { id: 'photo', pic: 'cover_tab', name: 'site-photo.jpg', meta: 'Image, 3.1 MB' };
@@ -51,7 +52,7 @@ export function Pouch() {
   });
   return (
     <section id="pouch"><div className="w split">
-      <div className="say"><h2>A pouch for files and copies</h2><p className="lead">Drop something in, switch windows, pull it out. Everything you copied today is in there too, and it never leaves your PC.</p><p className="keys"><span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></span>opens it anywhere. Arrows choose, Enter pastes.</p></div>
+      <div className="say"><h2>A pouch for files and copies</h2><p className="lead">Drop something in, switch windows, pull it out. Everything you copied today is in there too, and it never leaves your PC.</p><p className="keys"><Keys k="Alt+Shift+V" />opens it anywhere. Arrows choose, Enter pastes.</p></div>
       <div className="fit"><div className="tray" ref={tray}>
         <div className="edge"><div ref={mouth} className="mouth"><Island w={680} h={236} r={32}><PouchTop /><div className="tiles" ref={row}>{items.map(t => <div key={t.id} data-id={t.id}><Tile t={t} /></div>)}</div></Island></div></div>
         <div className="drop" ref={drop} tabIndex={0} role="button" aria-label="Put this picture in the pouch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}><Tile t={FILE} /></div>

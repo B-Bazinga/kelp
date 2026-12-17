@@ -28,7 +28,7 @@ function drawRing(c: HTMLCanvasElement, bars: Spring[], level: Float32Array, dt:
 }
 
 export function Music() {
-  const desk = useRef<HTMLDivElement>(null), scene = useRef<HTMLCanvasElement>(null), disc = useRef<HTMLDivElement>(null), fill = useRef<HTMLElement>(null), from = useRef<HTMLSpanElement>(null), ring = useRef<HTMLCanvasElement>(null), arm = useRef<SVGGElement>(null), cov = useRef<HTMLDivElement>(null);
+  const desk = useRef<HTMLDivElement>(null), scene = useRef<HTMLCanvasElement>(null), amb = useRef<HTMLCanvasElement>(null), disc = useRef<HTMLDivElement>(null), fill = useRef<HTMLElement>(null), from = useRef<HTMLSpanElement>(null), ring = useRef<HTMLCanvasElement>(null), arm = useRef<SVGGElement>(null), cov = useRef<HTMLDivElement>(null);
   const [src, setSrc] = useState(0), [theme, setTheme] = useState<Theme>('sunset'), [loud, setLoud] = useState(false), [heard, setHeard] = useState(false), song = SRC[src], wide = !song.len, pod = song.id === 'pod', moving = !heard || loud;
   const q = useRef({ stage: null as Stage | null, want: theme, hold: 1, angle: 0, speed: 1, pos: SRC.map(s => s.at), text: '', bars: Array.from({ length: RAYS }, () => new Spring(0, 420, 0.5)), arm: new Spring(0, 60, 0.7), beat: 0, pulse: new Spring(0, 240, 0.45), auto: 0, touched: false });
 
@@ -52,7 +52,7 @@ export function Music() {
     if (song.len) { fill.current!.style.transform = `scaleX(${f.toFixed(4)})`; const a = time(s.pos[src]); if (a !== s.text) { s.text = a; from.current!.textContent = a; } }
     s.arm.to = moving ? 20 + f * 20 : 0; s.arm.step(dt); arm.current!.setAttribute('transform', `rotate(${s.arm.x.toFixed(2)} 247 58)`);
     drawRing(ring.current!, s.bars, L, dt, song.tint);
-    s.hold += dt; if (s.stage && s.hold >= 1 / 24) { s.stage.step(L, view.still ? 3 : t, view.still ? 0 : Math.min(0.1, s.hold)); s.hold = 0; scene.current!.getContext('2d')!.putImageData(s.stage.out, 0, 0); }
+    s.hold += dt; if (s.stage && s.hold >= 1 / 24) { s.stage.step(L, view.still ? 3 : t, view.still ? 0 : Math.min(0.1, s.hold)); s.hold = 0; scene.current!.getContext('2d')!.putImageData(s.stage.out, 0, 0); amb.current!.getContext('2d')!.putImageData(s.stage.out, 680 - W, 236 - H); }
     // Until somebody touches it, the demo shows what it can do.
     if (!s.touched && !view.still && (s.auto += dt) > 7) { s.auto = 0; setTheme(THEMES[(THEMES.findIndex(x => x[0] === theme) + 1) % 4][0]); setSrc((src + 1) % 2); }
   });
@@ -62,7 +62,7 @@ export function Music() {
       <canvas ref={scene} className="scene" width={W} height={H} aria-hidden="true" />
       <div className="ledge"><Otter move={moving ? 'dance' : 'idle'} first="phones" hops /></div>
       <div className="hang fit"><Island w={680} h={236} r={32} className="now">
-        <div className="amb" key={song.cover} style={{ backgroundImage: `url(${art(song.cover)})` }} /><Bar on={0} />
+        <canvas ref={amb} className="amb" width={680} height={236} aria-hidden="true" /><Bar on={0} />
         <canvas ref={ring} className={wide ? 'ring off' : 'ring'} aria-hidden="true" />
         <div className={wide ? 'rec off' : 'rec'}><div ref={disc}><img src={art('disc')} alt="" /><img className="lab" src={art(song.cover)} alt="" /></div><img src={art('light')} alt="" /><i /></div>
         <svg className={wide ? 'arm off' : 'arm'} width="680" height="236" aria-hidden="true"><g ref={arm}><path className="sh" d="M249 61V141l-5 13" /><path d="M247 44V138l-5 12" /><path className="tip" d="M243.500 147l-4 10" /><path className="wt" d="M247 43v7" /></g><circle cx="247" cy="58" r="7.500" /><circle className="cap" cx="247" cy="58" r="4" /></svg>
@@ -74,9 +74,10 @@ export function Music() {
             <button aria-label={pod ? 'Back 10 seconds' : 'Previous'} onClick={() => skip(-1)}><Icon n={pod ? 'material-symbols_replay-10-rounded' : 'skip-back-fill'} s={pod ? 25 : 20} /></button>
             <button className="pl" aria-label={loud ? 'Pause' : 'Play the song'} onClick={play}><Icon n={loud ? 'pause-fill' : 'play-fill'} s={20} /></button>
             <button aria-label={pod ? 'Forward 30 seconds' : 'Next'} onClick={() => skip(1)}><Icon n={pod ? 'material-symbols_forward-30-rounded' : 'skip-forward-fill'} s={pod ? 25 : 20} /></button>
+            <button className="tool" aria-label="Next scene" onClick={() => { touch(); setTheme(THEMES[(THEMES.findIndex(x => x[0] === theme) + 1) % 4][0]); }}><Icon n="images-fill" s={18} /></button><Icon n="waves-bold" s={18} /><Icon n="speaker-high-fill" s={18} />
           </div>
         </div>
-        <div className="words"><p>{song.words[0]}</p><p>{song.words[1]}</p></div>
+        <div className="pal"><Otter move={moving ? 'dance' : 'idle'} /></div><div className="words"><p>{song.words[0]}</p><p>{song.words[1]}</p></div>
       </Island></div>
       <div className="over">
         <h2>Skip the song,<br />not your place</h2><p className="lead">Whatever is playing, Kelp finds it. Press play and the whole scene listens.</p>

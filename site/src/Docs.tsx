@@ -39,14 +39,14 @@ function Search({ all, here, open, close }: { all: Page[]; here: string; open: b
   </div></dialog>;
 }
 
-export const guide = (home = '') => pages(() => <Download home={home} />, Copy);
+export const guide = () => pages(() => <Download />, Copy);
 const order = guide();
 
 /** The list of pages, in groups. */
 const List = ({ here }: { here: string }) => <>{[...new Set(order.map(p => p.group))].map(g => <div key={g}><p>{g}</p>{order.filter(p => p.group === g).map(p => <a key={p.id} href={way(here, p.id)} aria-current={p.id === here ? 'page' : undefined}>{p.short ?? p.title}</a>)}</div>)}</>;
 
 export function Docs({ id }: { id: string }) {
-  const home = id === 'start' ? '../' : '../../', all = useMemo(() => guide(home), [home]), n = all.findIndex(p => p.id === id), page = all[n], [at, set] = useState(page.parts[0].id), [finding, find] = useState(false), prev = all[n - 1], next = all[n + 1], menu = useRef<HTMLDetailsElement>(null);
+  const home = id === 'start' ? '../' : '../../', all = useMemo(() => guide(), [home]), n = all.findIndex(p => p.id === id), page = all[n], [at, set] = useState(page.parts[0].id), [finding, find] = useState(false), prev = all[n - 1], next = all[n + 1], menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     // Older links pointed into one long page.
     const old = location.hash.slice(1); if (id === 'start' && all.some(p => p.id === old && old !== 'start')) return location.replace(way(id, old));

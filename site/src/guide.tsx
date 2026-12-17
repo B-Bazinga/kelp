@@ -1,13 +1,14 @@
 // Every word of the guide. Docs.tsx draws it, and the search reads it too.
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { GITHUB } from './config';
 import { art } from './engine';
 import { Icon } from './Icon';
+import { Keys } from './Keys';
 
 export type Part = { id: string; title: string; body: ReactNode };
 export type Page = { id: string; title: string; /** Shorter, for the list on the left. */ short?: string; group: string; lead: string; move: string; first?: string; then?: string; intro?: ReactNode; parts: Part[] };
 
-export const K = ({ k }: { k: string }) => <span className="combo">{k.split('+').map((x, i) => <Fragment key={x}>{i > 0 && <span className="sr">+</span>}<kbd>{x}</kbd></Fragment>)}</span>;
+export const K = Keys;
 const Steps = ({ children }: { children: ReactNode[] }) => <ol className="steps-list">{children.map((c, i) => <li key={i}><div>{c}</div></li>)}</ol>;
 const Shot = ({ n, h = 560, alt, children }: { n: string; h?: number; alt: string; children?: ReactNode }) => <figure className="shot"><img src={art(n)} width={740} height={h / 2} alt={alt} loading="lazy" />{children && <figcaption>{children}</figcaption>}</figure>;
 const Note = ({ i = 'info-fill', children }: { i?: string; children: ReactNode }) => <div className="note"><Icon n={i} s={20} /><div>{children}</div></div>;
