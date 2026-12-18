@@ -19,7 +19,7 @@ for n in ("cove_clear", "sea_floor", "night_cove"): shutil.copy(A / f"scenes/{n}
 for n in ("sunset", "aurora", "reef", "rain"): shutil.copy(A / f"stage/{n}.png", OUT / f"stage_{n}.png")
 rgb = lambda n: Image.open(A / f"scenes/{n}.png").convert("RGB")
 def cover(im, name): im.quantize(96, Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(OUT / f"{name}.png", optimize=True)
-cover(rgb("cover_low_tide"), "cover_low"); cover(rgb("night_cove").crop((80, 120, 320, 360)), "cover_night"); cover(rgb("forest").crop((150, 150, 364, 270)), "cover_tab"); cover(rgb("cove_clear").crop((56, 100, 256, 300)), "cover_pod")
+cover(rgb("cover_low_tide"), "cover_low"); cover(rgb("night_cove").crop((80, 120, 320, 360)), "cover_night"); cover(rgb("forest").crop((150, 150, 364, 270)), "cover_tab"); cover(rgb("cove_clear").crop((56, 100, 256, 300)), "cover_pod"); cover(Image.open(A / "stage/sunset.png").convert("RGB").crop((585, 95, 785, 295)), "cover_road")
 for n in ("disc", "light"): Image.open(A / f"record/{n}.png").convert("RGBA").resize((400, 400), Image.Resampling.LANCZOS).save(OUT / f"{n}.webp", quality=88, method=6)
 p = Image.open(A / "pebble/idle.png").convert("RGBA").crop((0, 0, atlas["idle"]["width"], 96)); box = p.getbbox(); p = p.crop(box); s = max(p.size) + 4; o = Image.new("RGBA", (s, s)); o.paste(p, ((s - p.width) // 2, (s - p.height) // 2)); (ROOT / "site/public").mkdir(exist_ok=True); o.resize((s * 2, s * 2), 0).save(ROOT / "site/public/icon.png", optimize=True)
 (OUT / "atlas.json").write_text(json.dumps(keep, separators=(",", ":")))
