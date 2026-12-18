@@ -7,9 +7,11 @@ mod ask;
 mod bus;
 mod cam;
 mod clip;
-#[cfg(feature = "demo")]
+#[cfg(any(test, feature = "demo"))]
+#[cfg_attr(not(feature = "demo"), allow(dead_code))]
 mod demo;
 mod island;
+mod keep;
 mod media;
 mod net;
 mod panels;

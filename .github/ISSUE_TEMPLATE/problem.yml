@@ -8,7 +8,7 @@ body:
     validations: { required: true }
   - type: input
     id: kelp
-    attributes: { label: Kelp version, placeholder: "0.1.0" }
+    attributes: { label: Kelp version, placeholder: "0.2.0" }
     validations: { required: true }
   - type: input
     id: windows

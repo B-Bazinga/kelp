@@ -4,14 +4,14 @@ use kelp_core::{agents::Agent, ago, spring::{NUDGE, SETTLE}};
 use kelp_ui::{host, icons::{self, Icon}, sprites, theme::*, ui::{id, id_n, Role, BODY, STRONG}, Font, Style, Ui};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum From { Timer, Agent(Agent), Battery, Capture, Copy, Song, Kelp }
+pub enum From { Timer, Agent(Agent), Battery, Capture, Copy, Song, /** A closed player that plays on. */ Keep, Kelp }
 pub struct Note { id: u64, from: From, title: String, detail: String, at: i64, tab: usize, good: bool }
 /// Older ones are forgotten. Nothing is written to disk.
 const MOST: usize = 40;
-impl From { pub fn icon(self, good: bool) -> &'static Icon { match self { From::Timer => &icons::TIMER, From::Agent(a) => brand(a), From::Battery => if good { &icons::BATTERY_CHARGING } else { &icons::BATTERY_HIGH }, From::Capture => &icons::CAMERA, From::Copy => &icons::TOTE, From::Song => &icons::MUSIC_NOTES, From::Kelp => &icons::WARNING } } }
+impl From { pub fn icon(self, good: bool) -> &'static Icon { match self { From::Timer => &icons::TIMER, From::Agent(a) => brand(a), From::Battery => if good { &icons::BATTERY_CHARGING } else { &icons::BATTERY_HIGH }, From::Capture => &icons::CAMERA, From::Copy => &icons::TOTE, From::Song | From::Keep => &icons::MUSIC_NOTES, From::Kelp => &icons::WARNING } } }
 
 impl Kelp {
-    fn wants(&self, f: From) -> bool { let s = &self.set; match f { From::Timer => s.notify_timers, From::Agent(_) => s.notify_agents, From::Battery => s.notify_battery, From::Copy => s.notify_copies, From::Song => s.notify_songs, From::Capture | From::Kelp => true } }
+    fn wants(&self, f: From) -> bool { let s = &self.set; match f { From::Timer => s.notify_timers, From::Agent(_) => s.notify_agents, From::Battery => s.notify_battery, From::Copy => s.notify_copies, From::Song => s.notify_songs, From::Capture | From::Keep | From::Kelp => true } }
     /// Puts something in the list. Returns false when the person turned this kind off.
     pub fn note(&mut self, from: From, title: &str, detail: &str, good: bool, tab: usize) -> bool { if !self.wants(from) { return false; } let id = self.fresh(); self.notes.insert(0, Note { id, from, title: title.into(), detail: detail.into(), at: sys::now(), tab, good }); self.notes.truncate(MOST); if !(self.isle.open && self.isle.tab == TAB_NOTES) { self.unread += 1; } true }
     /// Lists it, and shows it in the pill unless that would be in the way.

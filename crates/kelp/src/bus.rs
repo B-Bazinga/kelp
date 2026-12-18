@@ -6,8 +6,10 @@ use windows::Win32::{Foundation::{HWND, LPARAM, WPARAM}, UI::WindowsAndMessaging
 
 pub const POLL: u32 = WM_APP + 1;
 pub enum Event {
-    Media(Vec<Player>), Voices(Vec<crate::media::Voice>), Lyrics(String, Vec<Line>), Weather(Weather), City(Option<(String, f64, f64)>),
+    Media(Vec<Player>), Voices(Vec<crate::media::Voice>), /** None when nobody answered. */ Lyrics(String, Option<Vec<Line>>), Weather(Weather), City(Option<(String, f64, f64)>),
     Drag(bool), Dropped(Option<Item>),
+    /// A picture from the clipboard is unpacked. Or one from the Pouch is ready for the clipboard, and maybe to be pasted. Or the small view of one is.
+    Copied(Option<Item>), Ready(Option<crate::clip::Ready>, bool), Thumb(u64, Option<kelp_ui::Pixels>),
     /// A hook spoke. The sender carries the answer back when the hook is waiting for one.
     Hook(Agent, serde_json::Value, Vec<u32>, isize, Option<Sender<Reply>>, u64), HookGone(u64),
     Acp(u64, crate::acp::Said), Command(String),
@@ -24,6 +26,8 @@ pub enum Event {
     Players(Vec<kelp_core::settings::Seen>),
     /// A picture of their own, ready to hang behind the music.
     Scene(u64, Option<Box<kelp_ui::stage::Stage>>),
+    /// The close button of a playing window was pressed.
+    Closing(isize),
     /// The icon of a music player, as Windows shows it.
     Logo(String, Option<kelp_ui::Pixels>),
 }

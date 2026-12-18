@@ -40,7 +40,7 @@ pub struct Memory {
 }
 
 #[derive(Clone, Copy, Default, Debug)]
-pub struct Hit { pub hover: bool, pub down: bool, pub pressed: bool, pub click: bool, pub focus: bool, pub right: bool, pub double: bool, pub drag: Option<(f32, f32)>, pub at: (f32, f32) }
+pub struct Hit { pub hover: bool, pub down: bool, pub pressed: bool, pub click: bool, /** The button came up after a press here, wherever the pointer is by now. */ pub let_go: bool, pub focus: bool, pub right: bool, pub double: bool, pub drag: Option<(f32, f32)>, pub at: (f32, f32) }
 
 pub struct Ui<'a> {
     pub p: &'a mut Painter, pub i: &'a mut Input, pub m: &'a mut Memory,
@@ -97,13 +97,18 @@ impl<'a> Ui<'a> {
         if hover && self.i.pressed && self.m.active.is_none() { self.m.active = Some(id); self.m.focus = Some(id); self.m.ring = false; self.m.from = mouse; r.pressed = true; }
         if self.m.active == Some(id) {
             if self.i.down { r.down = true; r.drag = Some((mouse.0 - self.m.from.0, mouse.1 - self.m.from.1)); }
-            if self.i.released { r.click = hover; self.m.active = None; }
+            if self.i.released { r.click = hover; r.let_go = true; self.m.active = None; }
         }
         r.focus = self.m.focus == Some(id);
         if r.focus && role != Role::Field && (self.i.key(Key::Enter) || self.i.key(Key::Space)) { r.click = true; }
         if self.m.clicks.contains(&id) { r.click = true; }
         if hover { self.cursor = if role == Role::Field { Cursor::Text } else { Cursor::Hand }; }
         r
+    }
+    /// Like `hit`, for something large with smaller controls lying on top. A press on one of those `holes` is left for them.
+    pub fn hit_around(&mut self, id: Id, role: Role, label: &str, r: (f32, f32, f32, f32), holes: &[(f32, f32, f32, f32)]) -> Hit {
+        let on = holes.iter().any(|h| self.over(h.0, h.1, h.2, h.3)); let (p, d) = (self.i.pressed, self.i.double); if on { self.i.pressed = false; self.i.double = false; }
+        let h = self.hit(id, role, label, r.0, r.1, r.2, r.3); self.i.pressed = p; self.i.double = d; h
     }
     /// Gives the last widget a clearer name for screen readers than the text drawn on it.
     pub fn named(&mut self, s: &str) { if let Some(n) = self.m.nodes.last_mut().filter(|_| self.live) { n.label = s.into(); } }

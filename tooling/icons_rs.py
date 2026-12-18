@@ -10,7 +10,8 @@ cloud-fog-fill cloud-rain-fill cloud-fill cloud-snow-fill lightning-fill vinyl-r
 arrows-left-right-bold folder-open-fill lock-fill power-fill caret-right-bold caret-left-bold caret-down-bold caret-up-bold dots-three-bold stop-fill clipboard-text-fill warning-fill info-fill paper-plane-tilt-fill export-fill
 spotify-logo-fill apple-podcasts-logo-fill discord-logo-fill game-controller-fill globe-bold heart-fill
 camera-fill selection-plus-bold monitor-fill bell-slash-fill aperture-fill images-fill
-star-fill drop-fill fire-fill book-open-text-fill barbell-fill leaf-fill calendar-fill map-pin-fill dice-five-fill target-fill smiley-fill rocket-fill chart-bar-fill clock-fill currency-circle-dollar-fill trophy-fill github-logo-fill puzzle-piece-fill magic-wand-fill download-simple-bold share-network-fill airplane-tilt-fill""".split()
+star-fill drop-fill fire-fill book-open-text-fill barbell-fill leaf-fill calendar-fill map-pin-fill dice-five-fill target-fill smiley-fill rocket-fill chart-bar-fill clock-fill currency-circle-dollar-fill trophy-fill github-logo-fill puzzle-piece-fill magic-wand-fill download-simple-bold share-network-fill airplane-tilt-fill
+microphone-stage-fill eye-slash-fill""".split()
 items = [("ph", n) for n in NAMES] + [("simple-icons", n) for n in ("claude", "openai", "googlegemini", "youtubemusic")] + [("material-symbols", n) for n in ("forward-30-rounded", "replay-10-rounded")]
 rows = []
 for pre, n in items:

@@ -85,6 +85,8 @@ pub struct Settings {
     pub record: bool,
     pub react_to_sound: bool,
     pub lyrics: bool,
+    /// Closing the window of something that plays hides it instead.
+    pub keep_playing: bool,
     pub clipboard: bool,
     pub clipboard_days: u32,
     pub clipboard_skip_apps: Vec<String>,
@@ -99,7 +101,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             set_up: false, pebble: true, place: Place::Centre, spot: None, startup_set: false, tabs: TABS.map(String::from).to_vec(), hidden: vec![], scenes: vec![], own_scene: String::new(), scene_per_song: false, show_quota: true, open_on_hover: false, hide_in_fullscreen: true, shortcut: "Alt+Shift+K".into(), pouch_shortcut: "Alt+Shift+V".into(), snip_shortcut: "Alt+Shift+S".into(), paste_on_pick: true, save_captures: true, quiet: false, notify_timers: true, notify_agents: true, notify_battery: true, notify_copies: false, notify_songs: false, notify_secs: 5, sounds: true, motion: Motion::Full, motion_on_battery: Motion::Light,
-            viz: Viz::Tide, theme: Theme::Sunset, record: true, react_to_sound: true, lyrics: false, clipboard: true, clipboard_days: 30, clipboard_skip_apps: vec![], focus_minutes: 25, break_minutes: 5, weather: false, city: String::new(), city_at: None, fahrenheit: false,
+            viz: Viz::Tide, theme: Theme::Sunset, record: true, react_to_sound: true, lyrics: false, keep_playing: true, clipboard: true, clipboard_days: 30, clipboard_skip_apps: vec![], focus_minutes: 25, break_minutes: 5, weather: false, city: String::new(), city_at: None, fahrenheit: false,
         }
     }
 }

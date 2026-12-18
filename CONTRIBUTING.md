@@ -88,7 +88,7 @@ By contributing you agree that your work is shared under the [MIT licence](LICEN
 Maintainers: raise the version in `Cargo.toml`, add it to `CHANGELOG.md`, run `bash tooling/build.sh`, try the installer, then
 
 ```sh
-gh release create v0.1.0 dist/KelpSetup.exe --title "Kelp 0.1.0" --notes-file notes.md
+gh release create v0.2.0 dist/KelpSetup.exe --title "Kelp 0.2.0" --notes-file notes.md
 ```
 
 Keep the name `KelpSetup.exe`. The download button on the website always takes that file from the newest release.

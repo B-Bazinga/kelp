@@ -19,4 +19,8 @@ Frames reaching the screen on time (PresentMon) and click to first frame have no
 
 **Being gentle with Windows.** Asking Windows' media service too often can jam it for every program: an early build did that on 17 December 2026 when a browser tab with music closed. Kelp now listens to each player once, reads at most four times a second, gives up on any answer after two seconds, and reconnects by itself if the service restarts. Eight players killed one after another, and a browser tab closed while paused, left the service's thread count flat.
 
+**Pictures stay off the window's thread.** Copied pictures are unpacked and saved on the side, and so are the small views in the Pouch. Opening a Pouch with six 4K pictures takes the window's thread about 190 ms of work, spread over the whole movement, where it once took 500 ms. Copying a detailed 4K picture holds the window up for 9 ms, where it once took 2.3 seconds.
+
+**The watcher for closed players** adds about 0.04 ms to a mouse event, and only runs while a playing window can be seen.
+
 Three levels of motion: **Full**, **Light**, **Still**. On battery Kelp uses Light unless told otherwise. Still removes all movement and follows the Windows "Animation effects" setting.

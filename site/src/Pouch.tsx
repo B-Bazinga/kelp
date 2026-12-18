@@ -39,6 +39,7 @@ export function Pouch() {
     await new Promise(r => setTimeout(r, 1700)); if (!drop.current) return; home(); d.getAnimations().forEach(x => x.cancel()); put();
     d.animate([{ opacity: 0, transform: 'translateY(60px) rotate(-4deg)' }, {}], { duration: 600, easing: 'cubic-bezier(.16,1,.3,1)' }); a.busy = false; a.rest = 0;
   };
+  const full = useRef(START); const wipe = () => { take(); if (items.length) { full.current = items; setItems([]); } else setItems(full.current); };
   const take = () => { s.current.used = true; hand.current!.style.opacity = '0'; };
   const down = (e: PointerEvent) => { const a = s.current; if (a.busy) return; take(); const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1; a.held = { x: e.clientX / z - a.x, y: e.clientY / z - a.y, z, px: e.clientX }; drop.current!.setPointerCapture(e.pointerId); a.k = 1.05; put(); };
   const move = (e: PointerEvent) => { const a = s.current, h = a.held; if (!h) return; a.x = e.clientX / h.z - h.x; a.y = e.clientY / h.z - h.y; a.r = mix(a.r, clamp((e.clientX - h.px) * 0.9, -14, 14), 0.3); h.px = e.clientX; put(); };
@@ -52,9 +53,9 @@ export function Pouch() {
   });
   return (
     <section id="pouch"><div className="w split">
-      <div className="say"><h2>A pouch for files and copies</h2><p className="lead">Drop something in, switch windows, pull it out. Everything you copied today is in there too, and it never leaves your PC.</p><p className="keys"><Keys k="Alt+Shift+V" />opens it anywhere. Arrows choose, Enter pastes.</p></div>
+      <div className="say"><h2>A pouch for files and copies</h2><p className="lead">Drop something in, switch windows, pull it out. Everything you copied is in there too, and it never leaves your PC. Clear it all, or only the files, text, code or colours.</p><p className="keys"><Keys k="Alt+Shift+V" />opens it anywhere. Arrows choose, Enter pastes.</p></div>
       <div className="fit"><div className="tray" ref={tray}>
-        <div className="edge"><div ref={mouth} className="mouth"><Island w={680} h={236} r={32}><PouchTop /><div className="tiles" ref={row}>{items.map(t => <div key={t.id} data-id={t.id}><Tile t={t} /></div>)}</div></Island></div></div>
+        <div className="edge"><div ref={mouth} className="mouth"><Island w={680} h={236} r={32}><PouchTop gone={!items.length} press={wipe} />{!items.length && <p className="none"><b>All clear</b>Changed your mind? Press Undo.</p>}<div className="tiles" ref={row}>{items.map(t => <div key={t.id} data-id={t.id}><Tile t={t} /></div>)}</div></Island></div></div>
         <div className="drop" ref={drop} tabIndex={0} role="button" aria-label="Put this picture in the pouch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}><Tile t={FILE} /></div>
         <div className="hand" ref={hand} aria-hidden="true"><Icon n="cursor-fill" s={30} /></div>
       </div></div>

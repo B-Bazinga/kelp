@@ -15,8 +15,13 @@ fn ours() { OURS.with(|o| o.set(unsafe { GetClipboardSequenceNumber() })); }
 unsafe fn bytes(fmt: u32) -> Option<Vec<u8>> { let h = GetClipboardData(fmt).ok()?; let g = HGLOBAL(h.0); let n = GlobalSize(g); if n == 0 || n > 64 << 20 { return None; } let p = GlobalLock(g) as *const u8; if p.is_null() { return None; } let v = std::slice::from_raw_parts(p, n).to_vec(); let _ = GlobalUnlock(g); Some(v) }
 unsafe fn files(h: HDROP) -> Vec<String> { (0..DragQueryFileW(h, u32::MAX, None)).take(500).map(|i| { let n = DragQueryFileW(h, i, None) as usize; let mut b = vec![0u16; n + 1]; DragQueryFileW(h, i, Some(&mut b)); String::from_utf16_lossy(&b[..n]) }).collect() }
 
+/// A copy as it came: a picture still has to be unpacked, which takes a moment and so happens away from the window.
+pub enum Got { Ready(Item), Picture(Vec<u8>, bool) }
+impl Got { pub fn finish(self) -> Option<Item> { match self { Got::Ready(i) => Some(i), Got::Picture(b, bare) => picture(Item { kind: Kind::Image, ..Default::default() }, &if bare { bmp(b) } else { b }) } } }
+/// Does slow work with pictures on a thread of its own.
+pub fn aside(f: impl FnOnce() + Send + 'static) { std::thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } f() }); }
 /// Reads the newest copy. Returns nothing for passwords and anything else its app asked to keep private.
-pub fn read(h: HWND, skip: &[String]) -> Option<Item> {
+pub fn read(h: HWND, skip: &[String]) -> Option<Got> {
     unsafe {
         if GetClipboardSequenceNumber() == OURS.with(|o| o.get()) { return None; }
         let f = |n| RegisterClipboardFormatW(n); let has = |f| IsClipboardFormatAvailable(f).is_ok();
@@ -26,9 +31,9 @@ pub fn read(h: HWND, skip: &[String]) -> Option<Item> {
         for i in 0..6 { if OpenClipboard(Some(h)).is_ok() { break; } if i == 5 { return None; } std::thread::sleep(std::time::Duration::from_millis(12)); }
         let r = (|| {
             if has(hist) && bytes(hist).is_some_and(|b| b.len() >= 4 && b[..4] == [0; 4]) { return None; }
-            if has(CF_HDROP.0 as u32) { let v = files(HDROP(GetClipboardData(CF_HDROP.0 as u32).ok()?.0)); return (!v.is_empty()).then(|| Item { kind: Kind::Files, files: v, ..Default::default() }); }
-            if has(CF_UNICODETEXT.0 as u32) { let b = bytes(CF_UNICODETEXT.0 as u32)?; let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).take(200_000).collect(); let t = String::from_utf16_lossy(&u); return (!t.trim().is_empty()).then(|| Item { kind: classify(&t), text: t, ..Default::default() }); }
-            let px = if has(png) { bytes(png) } else if has(CF_DIB.0 as u32) { bytes(CF_DIB.0 as u32).map(bmp) } else { None }?; Some(Item { kind: Kind::Image, text: String::new(), image: Some(String::new()), files: vec![], size: (px.len() as u32, 0), ..Default::default() }).map(|i| (i, px)).and_then(|(i, b)| picture(i, &b))
+            if has(CF_HDROP.0 as u32) { let v = files(HDROP(GetClipboardData(CF_HDROP.0 as u32).ok()?.0)); return (!v.is_empty()).then(|| Got::Ready(Item { kind: Kind::Files, files: v, ..Default::default() })); }
+            if has(CF_UNICODETEXT.0 as u32) { let b = bytes(CF_UNICODETEXT.0 as u32)?; let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).take(200_000).collect(); let t = String::from_utf16_lossy(&u); return (!t.trim().is_empty()).then(|| Got::Ready(Item { kind: classify(&t), text: t, ..Default::default() })); }
+            if has(png) { bytes(png).map(|b| Got::Picture(b, false)) } else if has(CF_DIB.0 as u32) { bytes(CF_DIB.0 as u32).map(|b| Got::Picture(b, true)) } else { None }
         })(); let _ = CloseClipboard(); r
     }
 }
@@ -39,7 +44,7 @@ fn bmp(d: Vec<u8>) -> Vec<u8> {
 }
 pub fn picture(mut i: Item, b: &[u8]) -> Option<Item> {
     let mut px = decode(b, 8192)?; if px.data.chunks_exact(4).all(|p| p[3] == 0) { for p in px.data.chunks_exact_mut(4) { p[3] = 255; } }
-    let name = format!("clips/{:016x}.bin", kelp_ui::gfx::key((&px.data, px.w))); i.size = (px.w, px.h); let tmp = sys::home().join("clips").join("new.tmp.png"); let _ = std::fs::create_dir_all(tmp.parent()?);
+    let name = format!("clips/{:016x}.bin", kelp_ui::gfx::key((&px.data, px.w))); i.size = (px.w, px.h); static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); let tmp = sys::home().join("clips").join(format!("new{}.tmp.png", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))); let _ = std::fs::create_dir_all(tmp.parent()?);
     save_png(&px, &tmp.to_string_lossy()).ok()?; let png = std::fs::read(&tmp).ok()?; let _ = std::fs::remove_file(&tmp); if !sys::write(&name, &sys::lock(&png)?) { return None; } i.image = Some(name); Some(i)
 }
 pub fn image(name: &str) -> Option<Vec<u8>> { sys::unlock(&sys::read(name)?) }
@@ -51,15 +56,22 @@ pub fn thumb(i: &Item) -> Option<Pixels> {
 pub fn load() -> Pouch { sys::read("pouch.bin").and_then(|b| sys::unlock(&b)).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
 pub fn save(p: &Pouch) {
     if let Some(b) = serde_json::to_vec(p).ok().and_then(|j| sys::lock(&j)) { sys::write("pouch.bin", &b); }
-    // Pictures nobody refers to any more.
-    if let Ok(d) = std::fs::read_dir(sys::home().join("clips")) { for f in d.flatten() { let n = format!("clips/{}", f.file_name().to_string_lossy()); if n.ends_with(".bin") && !p.items.iter().any(|i| i.image.as_deref() == Some(&n)) { let _ = std::fs::remove_file(f.path()); } } }
+    // Pictures nobody refers to any more. A new one may still be on its way into the list.
+    let old = |f: &std::fs::DirEntry| f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 60));
+    if let Ok(d) = std::fs::read_dir(sys::home().join("clips")) { for f in d.flatten() { let n = format!("clips/{}", f.file_name().to_string_lossy()); if n.ends_with(".bin") && !p.uses(&n) && old(&f) { let _ = std::fs::remove_file(f.path()); } } }
 }
 
+/// A picture in both forms that programs ask for.
+pub struct Ready { png: Vec<u8>, dib: Vec<u8> }
+pub fn ready(i: &Item) -> Option<Ready> {
+    let png = image(i.image.as_ref()?)?; let px = decode(&png, 8192)?; let mut dib = Vec::with_capacity(px.data.len() + 40); for v in [40u32, px.w, (-(px.h as i32)) as u32, 1 | 32 << 16, 0, px.data.len() as u32, 0, 0, 0, 0] { dib.extend(v.to_le_bytes()); } dib.extend(&px.data); Some(Ready { png, dib })
+}
+pub fn place(r: &Ready) -> bool { unsafe { if OpenClipboard(host::hwnd("island")).is_err() { return false; } let _ = EmptyClipboard(); put(RegisterClipboardFormatW(w!("PNG")), &r.png); put(CF_DIB.0 as u32, &r.dib); let _ = CloseClipboard(); } ours(); true }
 /// Puts an item back on the clipboard.
 pub fn copy(i: &Item) -> bool {
     let ok = match i.kind {
         Kind::Files => data(i).and_then(|d| unsafe { OleSetClipboard(&d).and_then(|_| OleFlushClipboard()).ok() }).is_some(),
-        Kind::Image => (|| unsafe { let png = image(i.image.as_ref()?)?; let px = decode(&png, 8192)?; OpenClipboard(host::hwnd("island")).ok()?; let _ = EmptyClipboard(); put(RegisterClipboardFormatW(w!("PNG")), &png); let mut d = vec![]; for v in [40u32, px.w, (-(px.h as i32)) as u32, 1 | 32 << 16, 0, px.data.len() as u32, 0, 0, 0, 0] { d.extend(v.to_le_bytes()); } d.extend(&px.data); put(CF_DIB.0 as u32, &d); let _ = CloseClipboard(); Some(()) })().is_some(),
+        Kind::Image => return ready(i).is_some_and(|r| place(&r)),
         _ => host::copy_text(&i.text),
     }; ours(); ok
 }
@@ -110,6 +122,13 @@ mod tests {
         kelp_ui::host::init(); let mut d = vec![]; for v in [40u32, 2, 2, 1 | 32 << 16, 0, 16, 0, 0, 0, 0] { d.extend(v.to_le_bytes()); } d.extend([0, 0, 255, 255].repeat(4)); let px = decode(&bmp(d), 100).unwrap(); assert_eq!((px.w, px.h), (2, 2)); assert_eq!(&px.data[..3], &[0, 0, 255]);
     }
     /// Hands the drop target the same kind of object Explorer does.
+    /// How long a 4K screenshot takes. `--ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn big_picture_time() {
+        kelp_ui::host::init(); let (w, h) = (3840u32, 2160u32); let mut n = 7u32; let data = (0..w * h).flat_map(|i| { if i % 9 == 0 { n = n.wrapping_mul(1664525).wrapping_add(1013904223); } let v = n >> 24; [v as u8, (i % w / 16) as u8, (i / w / 9) as u8, 255] }).collect::<Vec<u8>>();
+        let mut d = vec![]; for v in [40u32, w, h, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] { d.extend(v.to_le_bytes()); } d.extend(data); let t = std::time::Instant::now(); let i = picture(Item { kind: Kind::Image, ..Default::default() }, &bmp(d)).unwrap(); println!("keep {} ms", t.elapsed().as_millis()); let t = std::time::Instant::now(); thumb(&i).unwrap(); println!("show {} ms", t.elapsed().as_millis());
+    }
     #[test]
     fn catches_files_and_text() {
         std::thread::spawn(|| unsafe {
@@ -128,7 +147,7 @@ mod tests {
             let s = CreateWindowStationW(None, 0, 0x37F, None).unwrap(); SetProcessWindowStation(s).unwrap(); let d = CreateDesktopW(w!("kelp"), None, None, DESKTOP_CONTROL_FLAGS(0), 0x1FF, None).unwrap(); SetThreadDesktop(d).unwrap();
             // Windows can refuse even this clipboard for a while, as it did with the screen off. Nobody holds it then, so waiting does not help, and the one in use stays out of bounds.
             if OpenClipboard(None).is_err() && GetOpenClipboardWindow().is_err() { eprintln!("NOT CHECKED: Windows refuses the spare clipboard just now. Run this again with the screen on and unlocked."); return; } let _ = CloseClipboard(); host::init();
-            host::open("island", host::Spec { title: "test", w: 10.0, h: 10.0, layered: true, origin: (0, 0), scale: 1.0, caption: 0.0, cover: false }, false); let h = host::hwnd("island").unwrap(); let again = |i: &Item| { assert!(copy(i), "{i:?}"); assert!(read(h, &[]).is_none(), "Kelp must not record its own copy"); OURS.with(|o| o.set(0)); read(h, &[]).unwrap() };
+            host::open("island", host::Spec { title: "test", w: 10.0, h: 10.0, layered: true, origin: (0, 0), scale: 1.0, caption: 0.0, cover: false }, false); let h = host::hwnd("island").unwrap(); let again = |i: &Item| { assert!(copy(i), "{i:?}"); assert!(read(h, &[]).is_none(), "Kelp must not record its own copy"); OURS.with(|o| o.set(0)); read(h, &[]).and_then(Got::finish).unwrap() };
             let t = Item { kind: Kind::Text, text: "mooring \u{1F9A6} 日本".into(), ..Default::default() }; assert_eq!(again(&t).text, t.text);
             let f = Item { kind: Kind::Files, files: vec![std::env::current_exe().unwrap().to_string_lossy().into_owned()], ..Default::default() }; let r = again(&f); assert_eq!((r.kind, r.files), (Kind::Files, f.files));
             let mut px = Pixels::new(3, 2); for i in 0..6 { px.set(i % 3, i / 3, kelp_ui::theme::GOLD); } let tmp = home.join("in.png"); std::fs::create_dir_all(&home).unwrap(); save_png(&px, &tmp.to_string_lossy()).unwrap(); let p = picture(Item { kind: Kind::Image, ..Default::default() }, &std::fs::read(&tmp).unwrap()).unwrap(); let r = again(&p); assert_eq!((r.kind, r.size, &r.image), (Kind::Image, (3, 2), &p.image));

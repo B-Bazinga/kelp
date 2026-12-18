@@ -26,11 +26,11 @@ It is written from scratch in Rust on native Windows graphics. No web view, no a
 
 <table>
 <tr>
-<td width="50%"><img src="site/src/art/doc_music.webp" alt="A record turning beside its sleeve, in front of a pixel sunset"><br><b>Music</b><br>Spotify, a browser tab or any other player. Scratch the record, pick a scene behind it, and set the volume of every app.</td>
+<td width="50%"><img src="site/src/art/doc_music.webp" alt="A record turning beside its sleeve, in front of a pixel sunset"><br><b>Music</b><br>Spotify, a browser tab or any other player. Close its window and it plays on, with the controls in the island. Scratch the record, pick a scene, and follow the lyrics.</td>
 <td width="50%"><img src="site/src/art/doc_agents.webp" alt="Claude Code asks to run a command, with Allow and Deny"><br><b>Agents</b><br>Claude Code, Codex and Gemini CLI report in. Answer their questions from the island, and see how much of your plan is left.</td>
 </tr>
 <tr>
-<td><img src="site/src/art/doc_pouch.webp" alt="Files, text, a link and code in one row"><br><b>Pouch</b><br>Drop files on the island and drag them out somewhere else. Everything you copied is in there too.</td>
+<td><img src="site/src/art/doc_pouch.webp" alt="Files, text, a link and code in one row"><br><b>Pouch</b><br>Drop files on the island and drag them out somewhere else. Everything you copied is in there too. Pin what matters, and clear the rest section by section.</td>
 <td><img src="site/src/art/doc_time.webp" alt="Pebble floats on the water level of a timer"><br><b>Time</b><br>Type <code>25m tea</code> or <code>at 17:30</code>. The water drops as you work, and Pebble rides it down.</td>
 </tr>
 <tr>

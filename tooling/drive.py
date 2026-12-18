@@ -7,7 +7,7 @@ P = C.c_void_p
 class SI(C.Structure): _fields_ = [("cb", W.DWORD), ("r", W.LPWSTR), ("desk", W.LPWSTR), ("title", W.LPWSTR)] + [(n, W.DWORD) for n in "x y w h cw ch fa flags".split()] + [("show", W.WORD), ("r2", W.WORD), ("r3", P), ("i", P), ("o", P), ("e", P)]
 class PI(C.Structure): _fields_ = [("p", P), ("t", P), ("pid", W.DWORD), ("tid", W.DWORD)]
 class MEM(C.Structure): _fields_ = [("cb", W.DWORD), ("faults", W.DWORD)] + [(n, C.c_size_t) for n in "peak ws a b c d pagefile peakpf private".split()]
-for f, r, a in [(u.CreateDesktopW, P, [W.LPCWSTR, P, P, W.DWORD, W.DWORD, P]), (u.SetThreadDesktop, W.BOOL, [P]), (k.CreateProcessW, W.BOOL, [W.LPCWSTR, W.LPWSTR, P, P, W.BOOL, W.DWORD, W.LPCWSTR, W.LPCWSTR, P, P]), (u.PostMessageW, W.BOOL, [P, W.UINT, C.c_size_t, C.c_ssize_t]), (u.FindWindowW, P, [W.LPCWSTR, W.LPCWSTR]), (u.GetWindowRect, W.BOOL, [P, P]), (u.PrintWindow, W.BOOL, [P, P, W.UINT]), (u.GetDC, P, [P]), (u.ReleaseDC, C.c_int, [P, P]), (g.CreateCompatibleDC, P, [P]), (g.CreateCompatibleBitmap, P, [P, C.c_int, C.c_int]), (g.SelectObject, P, [P, P]), (g.GetDIBits, C.c_int, [P, P, W.UINT, W.UINT, P, P, W.UINT]), (g.DeleteObject, W.BOOL, [P]), (g.DeleteDC, W.BOOL, [P]), (k.TerminateProcess, W.BOOL, [P, W.UINT]), (k.WaitForSingleObject, W.DWORD, [P, W.DWORD]), (k.GetProcessTimes, W.BOOL, [P] * 5), (ps.GetProcessMemoryInfo, W.BOOL, [P, P, W.DWORD]), (u.IsWindowVisible, W.BOOL, [P]), (u.GetDpiForSystem, W.UINT, []), (u.SetProcessDpiAwarenessContext, W.BOOL, [P])]: f.restype, f.argtypes = r, a
+for f, r, a in [(u.CreateDesktopW, P, [W.LPCWSTR, P, P, W.DWORD, W.DWORD, P]), (u.SetThreadDesktop, W.BOOL, [P]), (k.CreateProcessW, W.BOOL, [W.LPCWSTR, W.LPWSTR, P, P, W.BOOL, W.DWORD, W.LPCWSTR, W.LPCWSTR, P, P]), (u.PostMessageW, W.BOOL, [P, W.UINT, C.c_size_t, C.c_ssize_t]), (u.FindWindowExW, P, [P, P, W.LPCWSTR, W.LPCWSTR]), (u.GetWindowThreadProcessId, W.DWORD, [P, P]), (u.GetWindowRect, W.BOOL, [P, P]), (u.PrintWindow, W.BOOL, [P, P, W.UINT]), (u.GetDC, P, [P]), (u.ReleaseDC, C.c_int, [P, P]), (g.CreateCompatibleDC, P, [P]), (g.CreateCompatibleBitmap, P, [P, C.c_int, C.c_int]), (g.SelectObject, P, [P, P]), (g.GetDIBits, C.c_int, [P, P, W.UINT, W.UINT, P, P, W.UINT]), (g.DeleteObject, W.BOOL, [P]), (g.DeleteDC, W.BOOL, [P]), (k.TerminateProcess, W.BOOL, [P, W.UINT]), (k.WaitForSingleObject, W.DWORD, [P, W.DWORD]), (k.GetProcessTimes, W.BOOL, [P] * 5), (ps.GetProcessMemoryInfo, W.BOOL, [P, P, W.DWORD]), (u.IsWindowVisible, W.BOOL, [P]), (u.GetDpiForSystem, W.UINT, []), (u.SetProcessDpiAwarenessContext, W.BOOL, [P])]: f.restype, f.argtypes = r, a
 u.SetProcessDpiAwarenessContext(P(-4))
 
 class Desk:
@@ -22,8 +22,12 @@ class Desk:
     def win(s, title, wait=6.0):
         t = time.time() + wait
         while True:
-            h = u.FindWindowW("KelpWindow", title)
-            if h or time.time() > t: return h
+            h = None
+            # Only its own window: somebody may have another Kelp open.
+            while h := u.FindWindowExW(None, h, "KelpWindow", title):
+                pid = W.DWORD(); u.GetWindowThreadProcessId(h, C.byref(pid))
+                if pid.value == s.pid: return h
+            if time.time() > t: return None
             time.sleep(0.05)
     def rect(s, h): r = W.RECT(); u.GetWindowRect(h, C.byref(r)); return r.left, r.top, r.right, r.bottom
     def at(s, title, x, y):

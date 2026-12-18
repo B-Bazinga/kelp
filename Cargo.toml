@@ -2,7 +2,7 @@
 resolver = "2"
 members = ["crates/kelp-core", "crates/kelp-ui", "crates/kelp-link", "crates/kelp-cli", "crates/kelp", "crates/kelp-setup"]
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/B-Bazinga/kelp"

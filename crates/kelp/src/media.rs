@@ -80,7 +80,7 @@ impl Media {
                     busy.store(0, Relaxed); let left = due.map_or(Duration::from_secs(3600), |d| d.saturating_duration_since(Instant::now())); let soon = |due: &mut Option<Instant>| { let d = Instant::now() + Duration::from_millis(60); *due = Some(due.map_or(d, |x| x.min(d)).max(read_at + GAP)); };
                     match rx.recv_timeout(left) {
                         Ok(Do::Look) => soon(&mut due), Ok(Do::Cover) => { fresh = true; soon(&mut due); } Ok(Do::Sessions) => { sync = true; soon(&mut due); }
-                        Ok(d) => { busy.store(sys::now(), Relaxed); let (Do::Toggle(a) | Do::Next(a) | Do::Prev(a) | Do::Seek(a, _)) = &d else { continue }; if let Some(s) = seen.iter().find(|s| s.SourceAppUserModelId().is_ok_and(|i| i == a.as_str())) { let r = match &d { Do::Toggle(_) => s.TryTogglePlayPauseAsync(), Do::Next(_) => s.TrySkipNextAsync(), Do::Prev(_) => s.TrySkipPreviousAsync(), Do::Seek(_, ms) => s.TryChangePlaybackPositionAsync(ms * 10_000 + s.GetTimelineProperties().and_then(|t| t.StartTime()).map_or(0, |t| t.Duration)), _ => continue }; let ok = r.and_then(|r| wait(&r, 2000)).unwrap_or(false); if let (true, Do::Seek(_, ms), Some(c)) = (ok, &d, clocks.get_mut(a)) { c.pos = *ms; c.at = sys::now(); } } }
+                        Ok(d) => { busy.store(sys::now(), Relaxed); let (Do::Toggle(a) | Do::Next(a) | Do::Prev(a) | Do::Seek(a, _)) = &d else { continue }; if let Some(s) = seen.iter().find(|s| s.SourceAppUserModelId().is_ok_and(|i| i == a.as_str())) { let r = match &d { Do::Toggle(_) => s.TryTogglePlayPauseAsync(), Do::Next(_) => s.TrySkipNextAsync(), Do::Prev(_) => s.TrySkipPreviousAsync(), Do::Seek(_, ms) => s.TryChangePlaybackPositionAsync(ms * 10_000 + s.GetTimelineProperties().and_then(|t| t.StartTime()).map_or(0, |t| t.Duration)), _ => continue }; let ok = r.and_then(|r| wait(&r, 2000)).unwrap_or(false); if let (true, Do::Seek(_, ms), Some(c)) = (ok, &d, clocks.get_mut(a)) { c.jump(*ms); soon(&mut due); } } }
                         Err(RecvTimeoutError::Timeout) => {} Err(_) => return,
                     }
                 }
@@ -105,10 +105,13 @@ impl Media {
 }
 /// Some players say where they are only now and then, and not after a pause or a jump. This keeps count in between.
 #[derive(Default)]
-struct Clock { song: String, told: (i64, i64), pos: i64, at: i64, playing: bool }
+struct Clock { song: String, told: (i64, i64), pos: i64, at: i64, playing: bool, /** When Kelp last moved the song itself. */ moved: i64 }
 impl Clock {
+    /// Windows can take seconds to say where the song is after a jump, so until then this is the truth.
+    fn jump(&mut self, to: i64) { self.pos = to; self.at = sys::now(); self.moved = self.at; }
     fn fix(&mut self, p: &mut Player, song: &str, told: (i64, i64)) {
-        if self.song != song || self.told != told { *self = Clock { song: song.into(), told, pos: p.pos, at: p.at, playing: p.playing }; return; }
+        let late = self.song == song && (self.moved - 60_000..self.moved).contains(&told.1);
+        if self.song != song || self.told != told && !late { *self = Clock { song: song.into(), told, pos: p.pos, at: p.at, playing: p.playing, moved: self.moved }; return; }
         if self.playing != p.playing { let now = sys::now(); if self.playing { self.pos += ((now - self.at) as f64 * p.rate) as i64; } self.at = now; self.playing = p.playing; } p.pos = self.pos; p.at = self.at;
     }
 }
@@ -175,13 +178,19 @@ mod tests {
         p.playing = false; c.fix(&mut p, "t", (1, 1)); assert!((14_990..15_200).contains(&p.pos)); c.at -= 60_000; p.playing = true; c.fix(&mut p, "t", (1, 1)); assert!((14_990..15_300).contains(&p.now(sys::now())), "a minute's pause must not count"); p.pos = 70_000; c.fix(&mut p, "t", (2, 2)); assert_eq!(p.pos, 70_000);
     }
     #[test]
+    fn a_jump_holds_until_windows_knows() {
+        let now = sys::now(); let mut p = Player { title: "t".into(), playing: true, len: 200_000, pos: 10_000, at: now - 4_000, rate: 1.0, ..Default::default() }; let mut c = Clock::default(); c.fix(&mut p, "t", (10_000, now - 4_000)); c.jump(160_000);
+        for old in [(10_000, now - 4_000), (13_000, now - 1_000)] { (p.pos, p.at) = old; c.fix(&mut p, "t", old); assert!((160_000..160_500).contains(&p.now(sys::now())), "an older report must not pull it back"); }
+        (p.pos, p.at) = (162_000, now + 2_000); c.fix(&mut p, "t", (162_000, now + 2_000)); assert_eq!(p.pos, 162_000);
+    }
+    #[test]
     fn names_and_icons() {
         let p = |a: &str| Player { app: a.into(), ..Default::default() };
         for (a, n, i) in [("Spotify.exe", "Spotify", "SPOTIFY_LOGO"), ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify", "SPOTIFY_LOGO"), ("Brave", "Brave", "GLOBE"), ("308046B0AF4A39CB", "Firefox", "GLOBE"), ("Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod", "YouTube Music", "YOUTUBEMUSIC"), ("MSEdge", "Edge", "GLOBE"), ("C:\\x\\foobar2000.exe", "Foobar2000", "MUSIC_NOTES")] { assert_eq!((p(a).app_name().as_str(), p(a).icon().name), (n, i)); }
         assert!(Player { can_seek: true, len: 3_000_000, ..Default::default() }.long()); assert!(Player { video: true, ..Default::default() }.live());
     }
 }
-/// Talks to a real player called "Kelp test tone". Start one first, then run with `--ignored`.
+/// Talks to a real player. Start one first with `cargo run -p kelp --example tone`, then run with `--ignored`.
 #[cfg(test)]
 mod live {
     use super::*;

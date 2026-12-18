@@ -69,6 +69,6 @@ export function Tile({ t }: { t: TileData }) {
     </div>
   );
 }
-export function PouchTop() {
-  return <><Bar on={1} /><div className="p-filter"><i className="on">All</i><i>Files</i><i>Text</i><i>Code</i><i>Colours</i><span className="field">Search<Icon n="magnifying-glass-bold" s={14} /></span></div></>;
+export function PouchTop({ gone, press }: { gone: boolean; press: () => void }) {
+  return <><Bar on={1} /><div className="p-filter"><i className="on">All</i><i>Files</i><i>Text</i><i>Code</i><i>Colours</i><button className={gone ? 'undo' : ''} onClick={press}><Icon n={gone ? 'arrow-counter-clockwise-bold' : 'trash-fill'} s={13} />{gone ? 'Undo' : 'Clear all'}</button><span className="field">Search<Icon n="magnifying-glass-bold" s={14} /></span></div></>;
 }

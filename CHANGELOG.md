@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 (18 December 2026)
+
+**New**
+
+- **Clear the Pouch by section.** Files, text, code, colours, everything, or only what a search found. Pinned things stay, and Undo brings the rest back for 12 seconds.
+- **Music plays on when you close the player.** The X of a playing window now only hides it. Control it from the island, bring the window back, or close it for good there. Pause first, or press Alt+F4, to close it as before. Settings, Music has a switch.
+- **A lyrics button** in the player.
+
+**Fixed**
+
+- The pin and the bin in the Pouch did nothing, because the tile under them took the press.
+- Lyrics were often missing: Kelp asked before it knew how long the song was, then remembered the empty answer for good. It now waits, understands titles like "Artist - Song (Official Video)", and asks again later.
+- After moving through a song, the bar and the lyrics jumped back for a few seconds. Very quick taps on the bar were lost.
+- Copying a large, detailed picture could freeze the island and the clipboard for two seconds, and large pictures made the Pouch stutter as it opened. Both now happen in the background.
+- Pebble's raft covered the plus in the tab row while a timer ran.
+
 ## 0.1.0 (17 December 2026)
 
 The first public version.

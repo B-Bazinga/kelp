@@ -126,12 +126,24 @@ pub fn program_of(h: HWND) -> Option<String> { let mut pid = 0; unsafe { GetWind
 pub fn program(pid: u32) -> Option<String> { Path::new(&path_of_program(pid)?).file_name().map(|f| f.to_string_lossy().into_owned()) }
 fn path_of_program(pid: u32) -> Option<String> { unsafe { let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let mut b = [0u16; 512]; let mut n = 512; let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(p); r.ok()?; Some(String::from_utf16_lossy(&b[..n as usize])) } }
 
-/// The window of a music player, by the name Windows knows it under.
-fn player_window(app: &str) -> Option<HWND> {
-    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL { let s = &mut *(l.0 as *mut (String, Option<HWND>)); if IsWindowVisible(h).as_bool() && GetWindowTextLengthW(h) > 0 && GetWindow(h, GW_OWNER).is_err() && program_of(h).is_some_and(|p| p.to_lowercase().trim_end_matches(".exe") == s.0) { s.1 = Some(h); return false.into(); } true.into() }
-    let low = app.to_lowercase(); let stem = if low.contains("308046b0af4a39cb") { "firefox".into() } else { low.rsplit(['!', '\\', '/']).next().unwrap_or(&low).trim_end_matches(".exe").split('.').next().unwrap_or("").to_string() };
-    let mut s = (stem, None); unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut s as *mut _ as isize)); } s.1
+/// The name a window goes under in the taskbar, if it has one of its own. Installed web apps do.
+fn taskbar_name(h: HWND) -> Option<String> {
+    use windows::Win32::{Foundation::PROPERTYKEY, System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc}}; const ID: PROPERTYKEY = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3), pid: 5 };
+    unsafe { let s: PropertiesSystem::IPropertyStore = PropertiesSystem::SHGetPropertyStoreForWindow(h).ok()?; let mut v = s.GetValue(&ID).ok()?; let t = PropVariantToStringAlloc(&v).ok().and_then(|p| { let t = p.to_string().ok(); CoTaskMemFree(Some(p.0 as _)); t }); let _ = PropVariantClear(&mut v); t.filter(|t| !t.is_empty()) }
 }
+const WEB_APP: &str = "._crx_";
+/// Whether a window belongs to a player, by the name Windows knows the player under.
+pub fn belongs(h: HWND, app: &str) -> bool {
+    let own = taskbar_name(h); if own.as_deref() == Some(app) { return true; }
+    // A browser and the web apps it runs are the same program, but not the same player.
+    if app.contains(WEB_APP) || own.is_some_and(|o| o.contains(WEB_APP)) { return false; } of_program(h, app)
+}
+fn of_program(h: HWND, app: &str) -> bool { let low = app.to_lowercase(); let stem = if low.contains("308046b0af4a39cb") { "firefox" } else { low.rsplit(['!', '\\', '/']).next().unwrap_or(&low).trim_end_matches(".exe").split('.').next().unwrap_or("") }; program_of(h).is_some_and(|p| p.to_lowercase().trim_end_matches(".exe") == stem) }
+/// Every window with a title that can be seen, the front one first.
+fn windows() -> Vec<HWND> { unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL { let v = &mut *(l.0 as *mut Vec<HWND>); if IsWindowVisible(h).as_bool() && GetWindowTextLengthW(h) > 0 && GetWindow(h, GW_OWNER).is_err() { v.push(h); } true.into() } let mut v = vec![]; unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut v as *mut _ as isize)); } v }
+/// The windows of a music player.
+pub fn windows_of(app: &str) -> Vec<HWND> { let mut v = windows(); v.retain(|h| belongs(*h, app)); v }
+fn player_window(app: &str) -> Option<HWND> { let v = windows(); v.iter().find(|h| belongs(**h, app)).or_else(|| v.iter().find(|h| of_program(**h, app))).copied() }
 /// Brings a music player forward.
 pub fn show_player(app: &str) -> bool {
     unsafe { if let Some(h) = player_window(app) { if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); } return SetForegroundWindow(h).as_bool(); } }

@@ -44,6 +44,10 @@ When several things happen at once, the higher one takes the pill and the next w
 7. An agent working
 8. Nothing: the time, and Pebble asleep
 
+## Playing on without a window
+
+No program is changed and nothing is put into one. `kelp/src/keep.rs` listens for mouse presses, only while a playing window can be seen, asks that window whether its close button is under the pointer, and if so hides the window instead. Mouse moves pass straight through. The list of hidden windows is also in a file, so they come back after a crash. They come back too when Kelp quits, and when a player has had nothing to play for a few seconds.
+
 ## Agents
 
 There are two ways in, because the [Agent Client Protocol](https://agentclientprotocol.com) cannot join a session that is already running.

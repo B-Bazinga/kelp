@@ -68,19 +68,19 @@ export function Music() {
         <svg className={wide ? 'arm off' : 'arm'} width="680" height="236" aria-hidden="true"><g ref={arm}><path className="sh" d="M249 61V141l-5 13" /><path d="M247 44V138l-5 12" /><path className="tip" d="M243.500 147l-4 10" /><path className="wt" d="M247 43v7" /></g><circle cx="247" cy="58" r="7.500" /><circle className="cap" cx="247" cy="58" r="4" /></svg>
         <div ref={cov} className={wide ? 'cov wide' : 'cov'}>{SRC.map((s, i) => <img key={s.id} className={i === src ? 'on' : ''} src={art(s.cover)} alt="" />)}</div>
         <div className="mid">
-          <div className="src"><Icon n={song.icon} s={15} />{song.name}{wide && <em>Live</em>}</div><h3>{song.title}</h3><div className="by">{song.by}</div>
+          <div className="src"><Icon n={song.icon} s={15} />{song.name}{wide && <em>Live</em>}<span className="hide"><Icon n="eye-slash-fill" s={13} /></span></div><h3>{song.title}</h3><div className="by">{song.by}</div>
           <div className={wide ? 'trk off' : 'trk'}><i ref={fill} /></div><div className={wide ? 'tm off' : 'tm'}><span ref={from}>{time(song.at)}</span><span>{time(song.len)}</span></div>
           <div className="ctl">
             <button aria-label={pod ? 'Back 10 seconds' : 'Previous'} onClick={() => skip(-1)}><Icon n={pod ? 'material-symbols_replay-10-rounded' : 'skip-back-fill'} s={pod ? 25 : 20} /></button>
             <button className="pl" aria-label={loud ? 'Pause' : 'Play the song'} onClick={play}><Icon n={loud ? 'pause-fill' : 'play-fill'} s={20} /></button>
             <button aria-label={pod ? 'Forward 30 seconds' : 'Next'} onClick={() => skip(1)}><Icon n={pod ? 'material-symbols_forward-30-rounded' : 'skip-forward-fill'} s={pod ? 25 : 20} /></button>
-            <button className="tool" aria-label="Next scene" onClick={() => { touch(); setTheme(THEMES[(THEMES.findIndex(x => x[0] === theme) + 1) % 4][0]); }}><Icon n="images-fill" s={18} /></button><Icon n="waves-bold" s={18} /><Icon n="speaker-high-fill" s={18} />
+            <button className="tool" aria-label="Next scene" onClick={() => { touch(); setTheme(THEMES[(THEMES.findIndex(x => x[0] === theme) + 1) % 4][0]); }}><Icon n="images-fill" s={18} /></button><Icon n="waves-bold" s={18} /><Icon n="speaker-high-fill" s={18} /><Icon n="microphone-stage-fill" s={18} />
           </div>
         </div>
         <div className="pal"><Otter move={moving ? 'dance' : 'idle'} /></div><div className="words"><p>{song.words[0]}</p><p>{song.words[1]}</p></div>
       </Island></div>
       <div className="over">
-        <h2>Skip the song,<br />not your place</h2><p className="lead">Whatever is playing, Kelp finds it. Press play and the whole scene listens.</p>
+        <h2>Skip the song,<br />not your place</h2><p className="lead">Whatever is playing, Kelp finds it. Close the player’s window and the music plays on, with the controls in the island.</p>
         <button className="btn go" onClick={play}><Icon n={loud ? 'pause-fill' : 'play-fill'} s={19} />{loud ? 'Pause' : 'Play the song'}</button>
         <div className="picks" role="group" aria-label="Choose a scene">{THEMES.map(([id, n]) => <button key={id} aria-pressed={theme === id} onClick={() => { touch(); setTheme(id); }}><i style={{ backgroundImage: `url(${art('stage_' + id)})` }} />{n}</button>)}</div>
         <div className="picks" role="group" aria-label="Try a source">{SRC.map((s, i) => <button key={s.id} aria-pressed={src === i} onClick={() => { touch(); setSrc(i); }}><Icon n={s.icon} s={18} />{s.label}</button>)}</div>

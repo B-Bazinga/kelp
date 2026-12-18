@@ -3,7 +3,7 @@ use crate::{app::{Kelp, Notice, Todo, ISLAND, SETTINGS}, bus::Weather, island::P
 use kelp_core::{agents::{Agent, Ask, Choice, State}, lyrics::Line, pouch::{classify, Item, Kind as What}, settings::Motion, timers::Kind};
 use kelp_ui::{host::rehearse, theme::FOAM, Key};
 
-fn fresh() -> Kelp { let mut k = Kelp::new(); k.demo = true; k.motion = Motion::Full; k.power = sys::Power { percent: Some(82), plugged: false, saver: false }; k.mic = Some(true); k.todos = [("Send the invoice", false), ("Book train to Leeds", false), ("Water the plants", true)].map(|(t, d)| Todo { text: t.into(), done: d, day: 0 }).to_vec(); k.set.weather = true; k.set.city = "Monterey".into(); k.weather = Some(Weather { temp: 16.0, code: 45, high: 19.0, low: 12.0, night: false }); k }
+fn fresh() -> Kelp { #[cfg(test)] { std::env::set_var("KELP_TEST_NO_MEDIA", "1"); if std::env::var_os("KELP_HOME").is_none() { std::env::set_var("KELP_HOME", std::env::temp_dir().join("kelp-clip-test")); } } let mut k = Kelp::new(); k.demo = true; k.motion = Motion::Full; k.power = sys::Power { percent: Some(82), plugged: false, saver: false }; k.mic = Some(true); k.todos = [("Send the invoice", false), ("Book train to Leeds", false), ("Water the plants", true)].map(|(t, d)| Todo { text: t.into(), done: d, day: 0 }).to_vec(); k.set.weather = true; k.set.city = "Monterey".into(); k.weather = Some(Weather { temp: 16.0, code: 45, high: 19.0, low: 12.0, night: false }); k }
 fn song(k: &mut Kelp, playing: bool) {
     let px = kelp_ui::gfx::decode(include_bytes!("../../../assets/scenes/cover_low_tide.png"), 400).unwrap(); let now = sys::now();
     k.players = vec![Player { app: "Spotify.exe".into(), title: "Low Tide".into(), artist: "Marlow & the Kelp Beds".into(), playing, current: true, pos: 97_000, len: 214_000, at: now, rate: 1.0, can_seek: true, can_next: true, can_prev: true, video: false, art: Some(Art::new(77, px)) }];
@@ -43,7 +43,9 @@ pub fn shots(dir: &str, scale: f32) {
     for (i, th) in kelp_core::settings::Theme::ALL.into_iter().enumerate() { let mut k = fresh(); k.set.theme = th; song(&mut k, true); k.isle.viz = 0; k.set.viz = kelp_core::settings::Viz::Ring; k.players[0].app = ["Spotify", "Brave", "Chrome", "MSEdge", "Brave"][i].into(); let a = k.players[0].app.clone(); if let Some(l) = sys::logo(&a, 64) { k.logos.insert(a, Some((900 + i as u64, l))); } go(&mut k, ISLAND, &format!("scene-{i}"), 220, isle, &mut |i, _, k| if i == 1 { k.open(0, 0.0) }); if i == 1 { k.timers.list.clear(); go(&mut k, ISLAND, "pill-brave", 190, isle, &mut |i, _, k| if i == 1 { k.shut(true) }); } }
     for (tab, name) in [(0, "now"), (1, "pouch"), (2, "time"), (3, "agents"), (4, "home")] { let mut k = fresh(); k.set.weather = false; k.todos.clear(); k.pouch.items.clear(); go(&mut k, ISLAND, &format!("empty-{name}"), 110, isle, &mut |i, _, k| if i == 1 { k.open(tab, 0.0) }); }
     let mut k = fresh(); agents(&mut k); k.isle.agent = Some("codex:1".into()); go(&mut k, ISLAND, "agent-working", 110, isle, &mut |i, _, k| if i == 1 { k.open(3, 0.0) }); k.isle.new_agent = true; k.isle.folder = "D:\\work\\paperboat".into(); go(&mut k, ISLAND, "agent-new", 110, isle, idle);
-    let mut k = fresh(); pouch(&mut k); go(&mut k, ISLAND, "pouch-hover", 130, isle, &mut |i, inp, k| { if i == 1 { k.open(1, 0.0) } if i == 60 { inp.mouse = Some((210.0, 140.0)); } });
+    let mut k = fresh(); pouch(&mut k); go(&mut k, ISLAND, "pouch-hover", 130, isle, &mut |i, inp, k| { if i == 1 { k.open(1, 0.0) } if i == 60 { inp.mouse = Some((240.0, 190.0)); } });
+    for (n, at) in [("files", 1), ("text", 2), ("colours", 4), ("undo", 2), ("gone", 3), ("pick", 0)] { let mut k = fresh(); pouch(&mut k); let a = k.pouch.items[0].id; k.pouch.pin(a); go(&mut k, ISLAND, &format!("pouch-{n}"), 130, isle, &mut |i, _, k| { if i == 1 { k.open(1, 0.0); k.isle.filter = at; } if i == 40 && n == "pick" { k.isle.pick = Some(1); } if i == 60 && (n == "undo" || n == "gone") { let f = kelp_core::pouch::FILTERS[at].0; if n == "undo" { let id = k.pouch.view(f, "")[0].id; k.drop_item(id); } else { k.clear_pouch(f, ""); } } }); }
+    for n in ["seen", "hidden", "hidden-two"] { let mut k = fresh(); song(&mut k, true); k.players[0].app = "Brave".into(); k.keep.seen = true; if n != "seen" { k.keep.list = vec![crate::keep::Kept::sample("Brave")]; } if n == "hidden-two" { let q = Player { app: "Spotify.exe".into(), playing: false, ..k.players[0].clone() }; k.players.push(q); } go(&mut k, ISLAND, &format!("keep-{n}"), 150, isle, &mut |i, _, k| if i == 1 { k.open(0, 0.0) }); }
     let mut k = fresh(); go(&mut k, prefs::WELCOME, "welcome", 90, (720.0, 560.0), idle); k.set.pebble = false; go(&mut k, prefs::WELCOME, "welcome-plain", 150, (720.0, 560.0), idle);
     for i in 0..10 { let mut k = fresh(); song(&mut k, true); pouch(&mut k); k.prefs.page = i; go(&mut k, SETTINGS, &format!("set-{i}"), 60, (980.0, 660.0), idle); }
     let mut k = fresh(); k.prefs.page = prefs::AGENTS; go(&mut k, SETTINGS, "set-4-change", 60, (980.0, 660.0), &mut |i, inp, _| { if i == 20 { inp.mouse = Some((890.0, 190.0)); inp.down = true; inp.pressed = true; } if i == 22 { inp.down = false; inp.released = true; } let _ = Key::Escape; });
@@ -63,10 +65,45 @@ pub fn shots(dir: &str, scale: f32) {
 pub fn bench(to: &str) {
     let mut out = String::new();
     for scale in [1.25f32, 2.0] { for (name, tab, viz) in [("rest", 9, 0), ("music pill", 8, 0), ("now, ring", 0, 0), ("now, tide", 0, 1), ("now, kelp", 0, 2), ("pouch", 1, 0), ("time", 2, 0), ("agents", 3, 0), ("home", 4, 0)] {
-        let mut k = fresh(); if tab != 9 { song(&mut k, true); } if tab < 8 { agents(&mut k); pouch(&mut k); k.timers.start(Kind::Focus, "Focus", 1_500_000, sys::now()); } k.isle.viz = viz; let mut at = std::time::Instant::now(); let mut v = vec![]; let spent = busy();
-        rehearse(&mut k, ISLAND, crate::island::W, crate::island::H, scale, None, &mut |i, _, a, _| { if i == 1 && tab < 8 { a.any().downcast_mut::<Kelp>().unwrap().open(tab, 0.0); } if i > 60 { v.push(at.elapsed().as_secs_f64() * 1000.0); } at = std::time::Instant::now(); if i > 360 { None } else { Some(None) } });
-        v.sort_by(f64::total_cmp); out += &format!("{scale:<5} {name:<12} middle {:>5.2} ms   slowest 1% {:>5.2} ms   processor {:>5.2} ms\n", v[v.len() / 2], v[v.len() * 99 / 100], (busy() - spent) / 360.0);
+        let mut k = fresh(); if tab != 9 { song(&mut k, true); } if tab < 8 { agents(&mut k); pouch(&mut k); k.timers.start(Kind::Focus, "Focus", 1_500_000, sys::now()); } k.isle.viz = viz; let mut at = std::time::Instant::now(); let mut v = vec![]; let mut first: Vec<(f64, i32)> = vec![]; let spent = busy();
+        rehearse(&mut k, ISLAND, crate::island::W, crate::island::H, scale, None, &mut |i, _, a, _| { if i == 1 && tab < 8 { a.any().downcast_mut::<Kelp>().unwrap().open(tab, 0.0); } let ms = at.elapsed().as_secs_f64() * 1000.0; if i > 60 { v.push(ms); } else if i > 1 { first.push((ms, i as i32)); } at = std::time::Instant::now(); if i > 360 { None } else { Some(None) } });
+        v.sort_by(f64::total_cmp); first.sort_by(|a, b| b.0.total_cmp(&a.0)); let slow = first.iter().take(3).map(|(ms, i)| format!("{ms:.1} (frame {i})")).collect::<Vec<_>>().join(", "); out += &format!("{scale:<5} {name:<12} middle {:>5.2} ms   slowest 1% {:>5.2} ms   processor {:>5.2} ms   while opening {slow}\n", v[v.len() / 2], v[v.len() * 99 / 100], (busy() - spent) / 360.0);
     } } std::fs::write(to, out).unwrap();
 }
 /// Processor time used by every thread so far, in ms.
 fn busy() -> f64 { use windows::Win32::{Foundation::FILETIME, System::Threading::*}; let mut t = [FILETIME::default(); 4]; let [a, b, c, d] = &mut t; unsafe { let _ = GetProcessTimes(GetCurrentProcess(), a, b, c, d); } let n = |f: &FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) as f64 / 10_000.0; n(&t[2]) + n(&t[3]) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kelp_ui::ui::Id;
+    /// Points at every control of a view, presses it, and lists the ones something else answers for, such as a button under the tile it lies on.
+    fn covered(k: &mut Kelp, win: &'static str, wh: (f32, f32), start: &mut dyn FnMut(&mut Kelp)) -> Vec<String> {
+        const SETTLE: u32 = 70; let mut todo: Vec<(Id, String)> = vec![]; let mut known: std::collections::HashSet<Id> = Default::default(); let mut bad = vec![]; let mut at = 0usize; let mut step = 0;
+        rehearse(k, win, wh.0, wh.1, 1.0, None, &mut |i, inp, a, m| {
+            if i == 1 { start(a.any().downcast_mut::<Kelp>().unwrap()); } if i < SETTLE { return Some(None); }
+            for n in &m.nodes { if known.insert(n.id) { todo.push((n.id, n.label.clone())); } } let Some((id, label)) = todo.get(at).cloned() else { return None };
+            let place = m.nodes.iter().find(|n| n.id == id).map(|n| (n.rect.0 + n.rect.2 / 2.0, n.rect.1 + n.rect.3 / 2.0)).filter(|p| p.0 > 0.0 && p.1 > 0.0 && p.0 < wh.0 && p.1 < wh.1);
+            match step { 0 => { inp.mouse = place.or(inp.mouse); } 8 if place.is_some() => { m.focus = None; inp.pressed = true; inp.down = true; } 9 => { /* Nothing at all means that it is scrolled out of sight. */ if let Some(who) = m.nodes.iter().find(|n| Some(n.id) == m.focus && n.id != id).filter(|_| place.is_some()).map(|n| n.label.clone()) { bad.push(format!("\"{label}\" is covered by \"{who}\"")); } inp.down = false; } _ => {} }
+            step += 1; if step > 10 { step = 0; at += 1; } Some(None)
+        }); bad
+    }
+    #[test]
+    fn every_control_can_be_pressed() {
+        let isle = (crate::island::W, crate::island::H); let mut bad = vec![];
+        let full = || { let mut k = fresh(); song(&mut k, true); agents(&mut k); pouch(&mut k); k.timers.start(Kind::Focus, "Focus", 1_500_000, sys::now()); k.timers.start(Kind::Alarm, "Call Mara", 3_000_000, sys::now()); for n in 0..3 { k.note(crate::notes::From::Timer, "Tea is done", &n.to_string(), true, 2); } k };
+        kelp_ui::host::init(); for tab in 0..=crate::island::TAB_NOTES { let mut k = full(); k.keep.seen = true; for b in covered(&mut k, ISLAND, isle, &mut |k| k.open(tab, 0.0)) { bad.push(format!("tab {tab}: {b}")); } }
+        for f in 1..5 { let mut k = full(); let a = k.pouch.items[3].id; k.pouch.pin(a); for b in covered(&mut k, ISLAND, isle, &mut |k| { k.open(1, 0.0); k.isle.filter = f; }) { bad.push(format!("pouch section {f}: {b}")); } }
+        for page in 0..10 { let mut k = full(); k.prefs.page = page; for b in covered(&mut k, SETTINGS, (980.0, 660.0), &mut |_| ()) { bad.push(format!("settings {page}: {b}")); } }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+    #[test]
+    fn the_pin_and_the_bin_work() {
+        kelp_ui::host::init(); let mut k = fresh(); pouch(&mut k); let n = k.pouch.items.len(); let first = k.pouch.items[0].id; let (mut pins, mut left) = (0, 0);
+        rehearse(&mut k, ISLAND, crate::island::W, crate::island::H, 1.0, None, &mut |i, inp, a, m| {
+            let k = a.any().downcast_mut::<Kelp>().unwrap(); let at = |m: &kelp_ui::ui::Memory, s: &str| m.nodes.iter().find(|n| n.label.starts_with(s)).map(|n| (n.rect.0 + n.rect.2 / 2.0, n.rect.1 + n.rect.3 / 2.0));
+            match i { 1 => k.open(1, 0.0), 70 => inp.mouse = at(m, "2 files").or(at(m, "one.txt")), 80 => inp.mouse = at(m, "Pin"), 82 | 102 => { inp.pressed = true; inp.down = true; } 84 | 104 => { inp.down = false; inp.released = true; } 90 => pins = k.pouch.items.iter().filter(|i| i.pinned && i.id == first).count(), 100 => inp.mouse = at(m, "Remove"), 110 => left = k.pouch.items.len(), 111 => return None, _ => {} } Some(None)
+        });
+        assert_eq!((pins, left), (1, n - 1)); k.undo(); assert_eq!(k.pouch.items.len(), n);
+    }
+}

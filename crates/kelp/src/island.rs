@@ -281,7 +281,7 @@ impl Kelp {
         if self.set.pebble && s.fade[OPEN] > 0.02 {
             let glad = s.cheer - ui.t; let slope = ((s.sea[46] - s.sea[38]) * 0.02).clamp(-0.16, 0.16); let (pose, u, _) = self.act(ui, "raft", None, &sprites::FLOAT, 0); let size = ui.p.crisp(0.9); let hop = if glad > 0.0 && !ui.still { ui.animate(); (glad as f32 * 7.0).sin().abs() * 12.0 * (glad as f32).min(1.0) } else { 0.0 }; let low = mid.min(h - 8.0) + 11.0 - hop;
             ui.p.save(); ui.p.fade(a * self.isle.fade[OPEN]); ui.p.translate(x0 + 350.0, low); ui.p.rotate(slope); ui.p.pebble(pose, 0.0, 0.0, size, u); ui.p.restore();
-            let live = ui.live; ui.live = self.isle.open && self.isle.tab == TAB_TIME; if ui.hit(key("raft"), Role::Button, "Pebble", x0 + 292.0, low - 62.0, 116.0, 62.0).pressed { self.isle.splash(310.0, 220.0); self.isle.bubbles(340.0, 8); } ui.live = live;
+            let live = ui.live; ui.live = self.isle.open && self.isle.tab == TAB_TIME; let top = (low - 62.0).max(48.0); if low - top > 8.0 && ui.hit(key("raft"), Role::Button, "Pebble", x0 + 292.0, top, 116.0, low - top).pressed { self.isle.splash(310.0, 220.0); self.isle.bubbles(340.0, 8); } ui.live = live;
         }
         let moving = self.isle.seav.iter().any(|v| v.abs() > 0.4); if !ui.still && (moving || !self.isle.level.still() && (self.isle.level.x - self.isle.level.to).abs() > 0.3) { ui.animate(); } else if !calm && running { ui.later(1.0 / 60.0); } else if !calm { ui.later(1.0 / 30.0); }
     }
