@@ -18,7 +18,7 @@ const useLayout = typeof window === 'undefined' ? () => {} : useLayoutEffect;
 export function Pouch() {
   const tray = useRef<HTMLDivElement>(null), drop = useRef<HTMLDivElement>(null), hand = useRef<HTMLDivElement>(null), mouth = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState(START), old = useRef(new Map<string, number>());
-  const s = useRef({ x: 0, y: 0, r: -4, k: 1, held: null as null | { x: number; y: number; z: number; px: number }, used: false, busy: false, rest: 0 });
+  const s = useRef({ x: 0, y: 0, r: -4, k: 1, held: null as null | { x: number; y: number; z: number; px: number }, used: false, busy: false, rest: 0, wiped: 0 });
   const put = () => { const a = s.current; drop.current!.style.transform = `translate(${a.x}px,${a.y}px) rotate(${a.r}deg) scale(${a.k})`; };
   const home = () => Object.assign(s.current, { x: 0, y: 0, r: -4, k: 1 });
 
@@ -33,13 +33,14 @@ export function Pouch() {
   }, [items]);
 
   const swallow = async () => {
-    const a = s.current, d = drop.current!; a.busy = true;
+    const a = s.current, d = drop.current!, was = a.wiped; a.busy = true;
     await d.animate([{}, { transform: `translate(${a.x * 0.6 - 40}px,-190px) rotate(0) scale(.3)`, opacity: 0 }], { duration: 340, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' }).finished;
-    mouth.current?.animate([{ transform: 'none' }, { transform: 'scale(.985,1.05)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,1.5,.5,1)' }); setItems(l => [{ ...FILE, id: 'photo' + Date.now() }, ...l.filter(i => !i.id.startsWith('photo'))].slice(0, 6));
+    mouth.current?.animate([{ transform: 'none' }, { transform: 'scale(.985,1.05)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,1.5,.5,1)' }); // Somebody may have pressed Clear while it fell.
+    if (a.wiped === was) setItems(l => [{ ...FILE, id: 'photo' + Date.now() }, ...l.filter(i => !i.id.startsWith('photo'))].slice(0, 6));
     await new Promise(r => setTimeout(r, 1700)); if (!drop.current) return; home(); d.getAnimations().forEach(x => x.cancel()); put();
     d.animate([{ opacity: 0, transform: 'translateY(60px) rotate(-4deg)' }, {}], { duration: 600, easing: 'cubic-bezier(.16,1,.3,1)' }); a.busy = false; a.rest = 0;
   };
-  const full = useRef(START); const wipe = () => { take(); if (items.length) { full.current = items; setItems([]); } else setItems(full.current); };
+  const full = useRef(START); const wipe = () => { take(); s.current.wiped++; if (items.length) { full.current = items; setItems([]); } else setItems(full.current); };
   const take = () => { s.current.used = true; hand.current!.style.opacity = '0'; };
   const down = (e: PointerEvent) => { const a = s.current; if (a.busy) return; take(); const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1; a.held = { x: e.clientX / z - a.x, y: e.clientY / z - a.y, z, px: e.clientX }; drop.current!.setPointerCapture(e.pointerId); a.k = 1.05; put(); };
   const move = (e: PointerEvent) => { const a = s.current, h = a.held; if (!h) return; a.x = e.clientX / h.z - h.x; a.y = e.clientY / h.z - h.y; a.r = mix(a.r, clamp((e.clientX - h.px) * 0.9, -14, 14), 0.3); h.px = e.clientX; put(); };
